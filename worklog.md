@@ -58,3 +58,36 @@ Work Log:
 
 Stage Summary:
 - Aplicación verificada end-to-end con Agent Browser: bienvenida → selección usuario → búsqueda con scraping real → añadir al carrito → total en tiempo real → Modo Libre → responsividad móvil. Todo funciona.
+
+---
+Task ID: 9 (v2)
+Agent: main
+Task: Transformar la app en colaborativa: usuarios editables, listas compartidas, autoría, comprador asignado, fotos de perfil, panel de ajustes y optimización móvil
+
+Work Log:
+- Esquema Prisma reescrito: modelos Usuario, Lista (con creador + comprador), ItemLista (con addedBy). db:push aplicado.
+- 6 API routes creadas: /api/usuarios (GET,POST), /api/usuarios/[id] (PUT,DELETE), /api/listas (GET,POST), /api/listas/[id] (GET,PUT,DELETE), /api/listas/[id]/items (POST), /api/items/[id] (PUT,DELETE)
+- Tipos actualizados (Usuario, Lista, ItemLista, Supermercado, Colores) + store de ajustes (Zustand+persist) + AjustesProvider que aplica tema/fuente/densidad/color por CSS vars
+- Pantalla bienvenida reescrita: CRUD usuarios desde BD, editor con emoji O foto base64, selector de color, vista previa de avatar
+- App principal reescrita: 3 columnas (gestor listas | buscador | lista compra), sesión local en localStorage, refresco periódico cada 8s para colaboración
+- ListManager: crear/seleccionar/eliminar listas, muestra creador + comprador + total
+- ShoppingList: items agrupados por autor con avatar, selector de comprador asignado, cantidades +/-
+- SettingsPanel: tema (claro/oscuro/auto), 6 colores de acento, 3 tamaños fuente, 2 densidades, formato precio, mostrar imágenes, vibración, confirmar borrado, reset
+- CSS global actualizado: variables --accent-color/--accent-soft, data-fuente, data-densidad, modo oscuro, scrollbar custom, safe-area móvil
+- Optimización móvil: drawers (Sheet) para listas y lista de compra, botones touch-friendly, footer sticky con safe-area, layout responsive
+- Bug corregido: cargarUsuarios ahora se refresca al entrar a la app (antes el select de comprador salía vacío por estado obsoleto)
+- Bug corregido: diálogos usan key + contador para reiniciar estado al reabrir (evita arrastrar valores previos)
+
+Verificación con Agent Browser (desktop + móvil):
+- Crear usuarios Ana (👩→🌟) y Carlos (👨) ✓
+- Editar usuario (cambiar emoji/color) ✓
+- Crear lista "Compra semanal" (Mercadona) ✓ — muestra creadora Ana
+- Búsqueda "leche" → scraping real → añadir producto ✓
+- Cambiar a Carlos → añadir "pan" ✓ — autoría múltiple visible (Ana: Leche, Carlos: Pan)
+- Asignar comprador (Carlos) ✓ — footer y list-manager muestran "→ Compra Carlos"
+- Panel ajustes: tema oscuro aplicado ✓, color acento cambiado (#059669→#ea580c) ✓
+- Vista móvil 375px: drawers funcionan, footer sticky con safe-area, total en tiempo real ✓
+- Lint: 0 errores, 0 warnings
+
+Stage Summary:
+- App ahora colaborativa y persistente en BD (SQLite). Múltiples usuarios comparten listas, cada producto registra su autor, cada lista tiene creador y comprador asignado. Panel de ajustes completo modifica la interfaz en vivo. Optimizada para móvil con drawers y footer sticky.

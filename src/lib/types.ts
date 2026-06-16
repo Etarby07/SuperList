@@ -1,79 +1,113 @@
 /**
- * Tipos compartidos del frontend para la lista de la compra con Soysuper.
+ * Tipos compartidos entre frontend y backend.
+ * Reflejan los modelos de Prisma (Usuario, Lista, ItemLista).
  */
 
-/** Producto normalizado, tanto si viene del scraping como del alta manual. */
-export interface Producto {
-  /** Identificador único. */
-  id: string;
-  /** Nombre del producto. */
-  nombre: string;
-  /** Marca comercial. */
-  marca: string;
-  /** Precio en euros. */
-  precio: number;
-  /** Precio con formato original (ej. "1,79€ / Botella 1 litro"). */
-  precioTexto?: string;
-  /** URL de la imagen. */
-  imagen: string;
-  /** URL del producto en Soysuper (opcional). */
-  url?: string;
-  /** Supermercado asignado al producto. */
-  supermercado: string;
-  /** Cantidad en la lista de la compra. */
-  cantidad: number;
-  /** Origen del producto: scraping de Soysuper o alta manual. */
-  origen: "soysuper" | "manual";
-}
-
-/** Perfil de usuario para la pantalla de bienvenida. */
 export interface Usuario {
   id: string;
   nombre: string;
-  /** Emoji representativo del avatar. */
   emoji: string;
-  /** Color de acento (clase Tailwind). */
+  /** Foto de perfil como data URL base64 (opcional). */
+  foto: string | null;
+  /** Color de acento (clave del mapa de colores). */
   color: string;
+  createdAt?: string;
 }
 
-/** Supermercado seleccionable. */
-export interface Supermercado {
+export interface ItemLista {
+  id: string;
+  listaId: string;
+  nombre: string;
+  marca: string;
+  precio: number;
+  precioTexto: string;
+  precioUnitario: string;
+  imagen: string;
+  url: string;
+  cantidad: number;
+  supermercado: string;
+  origen: "soysuper" | "manual";
+  addedBy: Usuario;
+  addedById: string;
+  createdAt: string;
+}
+
+export interface Lista {
   id: string;
   nombre: string;
-  emoji: string;
-  /** Color de acento (clase Tailwind). */
-  color: string;
+  supermercado: string;
+  creador: Usuario;
+  creadorId: string;
+  comprador: Usuario | null;
+  compradorId: string | null;
+  items: ItemLista[];
+  total: number;
+  unidades: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
-/** Respuesta del endpoint /api/buscar. */
+/** Respuesta del endpoint de scraping /api/buscar. */
 export interface RespuestaBusqueda {
   ok: boolean;
   query: string;
   total: number;
-  productos: Array<Omit<Producto, "cantidad" | "origen">>;
+  productos: Array<{
+    id: string;
+    nombre: string;
+    marca: string;
+    precio: number;
+    precioTexto: string;
+    precioUnitario: string;
+    imagen: string;
+    url: string;
+    supermercado: string;
+  }>;
   fuente: string;
   tiempoMs?: number;
   mensaje?: string;
   error?: string;
 }
 
-/** Perfiles de usuario predefinidos para la pantalla de bienvenida. */
-export const USUARIOS: Usuario[] = [
-  { id: "ana", nombre: "Ana", emoji: "👩", color: "bg-rose-100 text-rose-700" },
-  { id: "carlos", nombre: "Carlos", emoji: "👨", color: "bg-emerald-100 text-emerald-700" },
-  { id: "lucia", nombre: "Lucía", emoji: "👧", color: "bg-amber-100 text-amber-700" },
-  { id: "marcos", nombre: "Marcos", emoji: "🧒", color: "bg-sky-100 text-sky-700" },
-  { id: "invitado", nombre: "Invitado", emoji: "🛒", color: "bg-stone-100 text-stone-700" },
+/** Supermercados disponibles en el selector. */
+export interface Supermercado {
+  id: string;
+  nombre: string;
+  emoji: string;
+}
+
+export const SUPERMERCADOS: Supermercado[] = [
+  { id: "mercadona", nombre: "Mercadona", emoji: "🟢" },
+  { id: "carrefour", nombre: "Carrefour", emoji: "🔵" },
+  { id: "dia", nombre: "Dia", emoji: "🔴" },
+  { id: "lidl", nombre: "Lidl", emoji: "🟡" },
+  { id: "alcampo", nombre: "Alcampo", emoji: "🟠" },
+  { id: "eroski", nombre: "Eroski", emoji: "🔷" },
+  { id: "consum", nombre: "Consum", emoji: "🟠" },
+  { id: "soysuper", nombre: "Comparar (Soysuper)", emoji: "🛒" },
 ];
 
-/** Supermercados disponibles en el selector. */
-export const SUPERMERCADOS: Supermercado[] = [
-  { id: "mercadona", nombre: "Mercadona", emoji: "🟢", color: "bg-emerald-500" },
-  { id: "carrefour", nombre: "Carrefour", emoji: "🔵", color: "bg-blue-500" },
-  { id: "dia", nombre: "Dia", emoji: "🔴", color: "bg-red-500" },
-  { id: "lidl", nombre: "Lidl", emoji: "🟡", color: "bg-yellow-500" },
-  { id: "alcampo", nombre: "Alcampo", emoji: "🟠", color: "bg-orange-500" },
-  { id: "eroski", nombre: "Eroski", emoji: "🔵", color: "bg-cyan-600" },
-  { id: "consum", nombre: "Consum", emoji: "🟠", color: "bg-amber-500" },
-  { id: "soysuper", nombre: "Comparar (Soysuper)", emoji: "🛒", color: "bg-stone-600" },
+/** Colores de acento disponibles para usuarios. */
+export const COLORES_USUARIO = [
+  { id: "emerald", nombre: "Verde", clase: "bg-emerald-100 text-emerald-700" },
+  { id: "rose", nombre: "Rosa", clase: "bg-rose-100 text-rose-700" },
+  { id: "amber", nombre: "Ámbar", clase: "bg-amber-100 text-amber-700" },
+  { id: "sky", nombre: "Azul cielo", clase: "bg-sky-100 text-sky-700" },
+  { id: "violet", nombre: "Violeta", clase: "bg-violet-100 text-violet-700" },
+  { id: "orange", nombre: "Naranja", clase: "bg-orange-100 text-orange-700" },
+  { id: "teal", nombre: "Turquesa", clase: "bg-teal-100 text-teal-700" },
+  { id: "stone", nombre: "Gris", clase: "bg-stone-100 text-stone-700" },
+] as const;
+
+/** Devuelve la clase Tailwind para un color de usuario. */
+export function claseColor(color: string): string {
+  const encontrado = COLORES_USUARIO.find((c) => c.id === color);
+  return encontrado ? encontrado.clase : COLORES_USUARIO[0].clase;
+}
+
+/** Emojis sugeridos para avatares. */
+export const EMOJIS_AVATAR = [
+  "🛒", "👩", "👨", "👧", "🧒", "👶", "👵", "👴",
+  "🧑‍🍳", "👩‍🍳", "👨‍🍳", "🧑‍🌾", "🐱", "🐶", "🦊", "🐻",
+  "🦉", "🐰", "🦁", "🐼", "🌟", "🍎", "🥕", "🍞",
 ];

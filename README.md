@@ -1,6 +1,6 @@
-# 🛒 ListaSmart — Lista de la compra con scraping de Soysuper
+# 🛒 ListaSmart — Lista de la compra colaborativa con scraping de Soysuper
 
-Aplicación web que crea y gestiona listas de la compra extrayendo **precios reales en vivo** de [soysuper.com](https://soysuper.com) mediante **web scraping con Puppeteer**. Como Soysuper no ofrece una API pública abierta, el backend lanza un navegador Chromium invisible (headless), carga la página de resultados de búsqueda y extrae los datos del HTML utilizando la microdata `schema.org` que publica la propia web.
+Aplicación web **colaborativa** para crear y gestionar listas de la compra extrayendo **precios reales en vivo** de [soysuper.com](https://soysuper.com) mediante **web scraping con Puppeteer**. Varios usuarios pueden añadir productos a una misma lista, se registra quién añadió cada producto, se puede asignar quién hará la compra, y cada usuario tiene foto de perfil editable. Incluye un **panel de ajustes** completo para personalizar la interfaz y está **optimizada para móvil**.
 
 ---
 
@@ -12,24 +12,34 @@ Aplicación web que crea y gestiona listas de la compra extrayendo **precios rea
 4. [Despliegue con Docker (un solo comando)](#-despliegue-con-docker-un-solo-comando)
 5. [Ejecución en local (sin Docker)](#-ejecución-en-local-sin-docker)
 6. [Cómo funciona el scraping](#-cómo-funciona-el-scraping)
-7. [Optimizaciones de memoria](#-optimizaciones-de-memoria)
-8. [API interna](#-api-interna)
-9. [Modo Libre (alta manual)](#-modo-libre-alta-manual)
-10. [Solución de problemas](#-solución-de-problemas)
+7. [Funciones colaborativas](#-funciones-colaborativas)
+8. [Panel de ajustes](#-panel-de-ajustes)
+9. [Optimizaciones de memoria](#-optimizaciones-de-memoria)
+10. [API interna](#-api-interna)
+11. [Modo Libre (alta manual)](#-modo-libre-alta-manual)
+12. [Solución de problemas](#-solución-de-problemas)
 
 ---
 
 ## ✨ Características
 
-- **Pantalla de bienvenida** con selección de perfil de usuario (Ana, Carlos, Lucía, Marcos, Invitado).
-- **Selector de supermercado** (Mercadona, Carrefour, Dia, Lidl, Alcampo, Eroski, Consum, o modo comparador).
+### Colaboración
+- **Usuarios editables** (CRUD completo): crea, edita y elimina perfiles. Se guardan en la base de datos y son compartidos.
+- **Foto de perfil**: elige un emoji o **sube una foto** (se guarda como base64).
+- **Listas compartidas**: cualquier usuario puede ver y editar las listas; se guardan en el servidor.
+- **Autoría visible**: cada producto muestra quién lo añadió (avatar + nombre), agrupado por autor.
+- **Creador y comprador**: cada lista muestra quién la creó y permite **asignar quién hará la compra**.
+- **Refresco automático** cada 8 segundos para ver los cambios de otros usuarios en tiempo real.
+
+### Búsqueda y scraping
 - **Buscador inteligente con debouncing** (550 ms) que consume el endpoint interno `/api/buscar`.
 - **Scraping real de Soysuper** con Puppeteer: nombre, marca, precio, imagen, precio por unidad y URL.
-- **Resultados en vivo** con tarjetas de producto, imágenes y botón de añadir.
-- **Modo Libre**: si la búsqueda no devuelve resultados (o falla la conexión), el usuario puede dar de alta el producto manualmente.
-- **Lista de la compra** lateral con control de cantidades (+/−), borrado y subtotal.
-- **Total en tiempo real** en un footer sticky siempre visible.
-- **Diseño responsive** (móvil y escritorio) con persistencia de la lista en `localStorage`.
+- **Modo Libre**: si la búsqueda no devuelve resultados (o falla la conexión), añade el producto manualmente.
+
+### Interfaz y ajustes
+- **Panel de ajustes** completo: tema (claro/oscuro/auto), 6 colores de acento, 3 tamaños de fuente, 2 densidades, formato de precio, mostrar/ocultar imágenes, vibración, confirmación de borrado.
+- **Total en tiempo real** en un footer sticky siempre visible (con safe-area para móvil).
+- **Optimizada para móvil**: drawers deslizantes para listas y carrito, botones touch-friendly, layout responsive.
 - **Contenedor Docker** con límite de memoria de **180 MB** (por debajo de 200 MB).
 
 ---
@@ -262,6 +272,51 @@ Si la búsqueda no devuelve resultados **o** falla la conexión con Soysuper, el
 
 ---
 
+## 👥 Funciones colaborativas
+
+La aplicación guarda todos los datos en una base de datos SQLite (Prisma), por lo que **varios usuarios comparten las mismas listas** aunque accedan desde distintos dispositivos.
+
+### Usuarios editables
+- Desde la pantalla de bienvenida puedes **crear, editar y eliminar** usuarios.
+- Cada usuario tiene **nombre, emoji o foto de perfil** (subida como base64), y un **color identificativo**.
+- Los usuarios se guardan en el servidor y son visibles para todos.
+
+### Listas compartidas
+- Cualquier usuario puede **crear listas**. El creador queda registrado.
+- Todas las listas son visibles para todos los usuarios.
+- Se puede **asignar quién hará la compra** (campo "Compra") desde el panel de la lista.
+- El gestor de listas muestra: nombre, supermercado, total, unidades, creador (→) y comprador.
+
+### Autoría de productos
+- Cuando un usuario añade un producto (del scraping o del Modo Libre), queda registrado como **autor**.
+- La lista de la compra **agrupa los productos por autor**, mostrando el avatar y el nombre de quien los añadió.
+- Así se ve fácilmente quién pidió cada cosa ("Ana: leche, Carlos: pan").
+
+### Refresco en tiempo real
+- La app refresca las listas y usuarios **cada 8 segundos** automáticamente, para reflejar los cambios que hagan otros usuarios.
+
+---
+
+## 🎨 Panel de ajustes
+
+Desde el icono de engranaje (en la cabecera o en el footer) se abre el panel de ajustes de interfaz. Las preferencias se guardan en `localStorage` (por dispositivo).
+
+| Ajuste | Opciones | Efecto |
+|--------|----------|--------|
+| **Tema** | Claro / Oscuro / Auto | Modo claro, oscuro o según el sistema |
+| **Color de acento** | 6 colores (verde, rosa, ámbar, violeta, turquesa, naranja) | Cambia botones, iconos y detalles |
+| **Tamaño de texto** | Pequeño / Mediano / Grande | Escala la fuente base |
+| **Densidad** | Cómoda / Compacta | Más espacio o más productos por pantalla |
+| **Formato de precio** | 1,99€ / 1.99€ | Separador decimal |
+| **Mostrar imágenes** | On / Off | Oculta/muestra fotos de productos |
+| **Vibración** | On / Off | Vibra al añadir productos (móvil) |
+| **Confirmar borrado** | On / Off | Pide confirmación al eliminar |
+| **Restablecer** | — | Vuelve a los valores por defecto |
+
+Los cambios se aplican **al instante** mediante variables CSS (`--accent-color`, `--accent-soft`, `data-fuente`, `data-densidad`) y la clase `dark` en `<html>`.
+
+---
+
 ## ⚡ Optimizaciones de memoria
 
 El contenedor está limitado a **180 MB de RAM**. Para que Chromium funcione dentro de ese margen se aplican estas técnicas:
@@ -339,6 +394,39 @@ Busca productos en Soysuper.com mediante scraping.
 curl "http://localhost:3000/api/buscar?q=aceite%20oliva&limit=10"
 ```
 
+### Endpoints colaborativos (base de datos)
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `GET` | `/api/usuarios` | Lista todos los usuarios |
+| `POST` | `/api/usuarios` | Crea un usuario (nombre, emoji, foto, color) |
+| `PUT` | `/api/usuarios/[id]` | Edita un usuario |
+| `DELETE` | `/api/usuarios/[id]` | Elimina un usuario y sus listas |
+| `GET` | `/api/listas` | Lista todas las listas (con creador, comprador, items y autores) |
+| `POST` | `/api/listas` | Crea una lista (nombre, supermercado, creadorId, compradorId) |
+| `GET` | `/api/listas/[id]` | Obtiene una lista con todos sus items |
+| `PUT` | `/api/listas/[id]` | Actualiza nombre, supermercado o comprador asignado |
+| `DELETE` | `/api/listas/[id]` | Elimina una lista y sus items |
+| `POST` | `/api/listas/[id]/items` | Añade un producto a una lista (registra `addedById`) |
+| `PUT` | `/api/items/[id]` | Cambia la cantidad de un item |
+| `DELETE` | `/api/items/[id]` | Elimina un item |
+
+**Ejemplo — crear una lista:**
+
+```bash
+curl -X POST http://localhost:3000/api/listas \
+  -H "Content-Type: application/json" \
+  -d '{"nombre":"Compra semanal","supermercado":"Mercadona","creadorId":"<id-usuario>"}'
+```
+
+**Ejemplo — añadir un producto a una lista:**
+
+```bash
+curl -X POST http://localhost:3000/api/listas/<id-lista>/items \
+  -H "Content-Type: application/json" \
+  -d '{"nombre":"Leche","marca":"Puleva","precio":1.2,"origen":"manual","addedById":"<id-usuario>"}'
+```
+
 ---
 
 ## 🆓 Modo Libre (alta manual)
@@ -349,7 +437,7 @@ El Modo Libre se activa automáticamente cuando:
 - Falla la conexión con Soysuper (timeout, bloqueo, etc.).
 - El usuario pulsa el botón **"Modo Libre"** manualmente.
 
-Permite dar de alta un producto rellenando **nombre, marca y precio**. El producto se añade a la lista con la etiqueta `Manual` y el supermercado seleccionado en el selector superior.
+Permite dar de alta un producto rellenando **nombre, marca y precio**. El producto se añade a la lista activa registrando al usuario actual como autor.
 
 ---
 

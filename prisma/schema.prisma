@@ -1,8 +1,6 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// Esquema de la base de datos para ListaSmart.
+// Soporta usuarios editables con foto de perfil, listas compartidas,
+// autoría de cada producto y asignación de quién hace la compra.
 
 generator client {
   provider = "prisma-client-js"
@@ -13,20 +11,64 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model User {
+model Usuario {
   id        String   @id @default(cuid())
-  email     String   @unique
-  name      String?
+  nombre    String
+  emoji     String   @default("🛒")
+  // Foto de perfil como data URL base64 (opcional, si se sube una imagen).
+  foto      String?
+  // Color de acento (clase Tailwind o hex).
+  color     String   @default("emerald")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  // Listas creadas por este usuario.
+  listasCreadas    Lista[] @relation("ListasCreadas")
+  // Listas en las que este usuario es el encargado de comprar.
+  listasAComprar   Lista[] @relation("ListasAComprar")
+  // Items que este usuario ha añadido a cualquier lista.
+  itemsAnadidos    ItemLista[] @relation("ItemsAnadidos")
 }
 
-model Post {
+model Lista {
+  id           String   @id @default(cuid())
+  nombre       String
+  supermercado String   @default("Mercadona")
+  // Usuario que creó la lista.
+  creadorId    String
+  creador      Usuario  @relation("ListasCreadas", fields: [creadorId], references: [id], onDelete: Cascade)
+  // Usuario asignado para hacer la compra (opcional).
+  compradorId  String?
+  comprador    Usuario? @relation("ListasAComprar", fields: [compradorId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  items        ItemLista[]
+
+  @@index([creadorId])
+  @@index([compradorId])
+}
+
+model ItemLista {
   id        String   @id @default(cuid())
-  title     String
-  content   String?
-  published Boolean  @default(false)
-  authorId  String
+  listaId   String
+  lista     Lista    @relation(fields: [listaId], references: [id], onDelete: Cascade)
+  nombre    String
+  marca     String   @default("")
+  precio    Float    @default(0)
+  precioTexto String @default("")
+  precioUnitario String @default("")
+  imagen    String   @default("")
+  url       String   @default("")
+  cantidad  Int      @default(1)
+  supermercado String @default("")
+  // Origen: "soysuper" (scraping) o "manual" (alta libre).
+  origen    String   @default("manual")
+  // Usuario que añadió el producto a la lista.
+  addedById String
+  addedBy   Usuario  @relation("ItemsAnadidos", fields: [addedById], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+
+  @@index([listaId])
+  @@index([addedById])
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { PencilLine, PackagePlus } from "lucide-react";
+import { PackagePlus } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -16,16 +16,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 /**
- * Diálogo de alta manual de productos (Modo Libre).
- * Se activa cuando la búsqueda de Soysuper no devuelve resultados
- * o cuando el usuario quiere añadir un producto a mano.
+ * Diálogo del Modo Libre: alta manual de un producto cuando la búsqueda
+ * de Soysuper no devuelve resultados o el usuario prefiere añadirlo a mano.
+ * El estado se inicializa desde las props y se reinicia vía `key` en el padre.
  */
 export function ManualAddDialog({
   abierto,
   onCerrar,
   onGuardar,
   supermercadoNombre,
-  nombreSugerido,
+  nombreSugerido = "",
 }: {
   abierto: boolean;
   onCerrar: () => void;
@@ -38,7 +38,7 @@ export function ManualAddDialog({
   supermercadoNombre: string;
   nombreSugerido?: string;
 }) {
-  const [nombre, setNombre] = useState(nombreSugerido ?? "");
+  const [nombre, setNombre] = useState(nombreSugerido);
   const [marca, setMarca] = useState("");
   const [precio, setPrecio] = useState("");
 
@@ -50,33 +50,25 @@ export function ManualAddDialog({
       precio: precioNum,
       imagen: "",
     });
-    setNombre("");
-    setMarca("");
-    setPrecio("");
   };
 
   return (
-    <Dialog
-      open={abierto}
-      onOpenChange={(o) => {
-        if (!o) onCerrar();
-      }}
-    >
+    <Dialog open={abierto} onOpenChange={(o) => !o && onCerrar()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-amber-100 text-amber-700">
+            <span
+              className="flex items-center justify-center w-8 h-8 rounded-lg"
+              style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent-color)" }}
+            >
               <PackagePlus className="w-4 h-4" />
             </span>
             Modo Libre · Añadir producto
           </DialogTitle>
           <DialogDescription>
             No se encontró el producto en Soysuper o prefieres añadirlo a mano.
-            Rellena los datos y se incluirá en tu lista de{" "}
-            <span className="font-medium text-stone-700">
-              {supermercadoNombre}
-            </span>
-            .
+            Se incluirá en la lista de{" "}
+            <span className="font-medium">{supermercadoNombre}</span>.
           </DialogDescription>
         </DialogHeader>
 
@@ -112,6 +104,7 @@ export function ManualAddDialog({
               onChange={(e) => setPrecio(e.target.value)}
               placeholder="0,00"
               inputMode="decimal"
+              onKeyDown={(e) => e.key === "Enter" && guardar()}
             />
           </div>
         </motion.div>
@@ -122,9 +115,10 @@ export function ManualAddDialog({
           </Button>
           <Button
             onClick={guardar}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="text-white"
+            style={{ backgroundColor: "var(--accent-color)" }}
           >
-            <PencilLine className="w-4 h-4 mr-1.5" />
+            <PackagePlus className="w-4 h-4 mr-1.5" />
             Añadir a la lista
           </Button>
         </DialogFooter>

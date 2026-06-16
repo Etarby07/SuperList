@@ -13,14 +13,20 @@ import {
   AlertCircle,
   ScanSearch,
   Receipt,
+  Settings,
+  Menu,
+  ArrowLeft,
 } from "lucide-react";
-import { useTienda, USUARIOS, SUPERMERCADOS } from "@/lib/store";
 import { useDebounce } from "@/hooks/use-debounce";
-import type { Producto, RespuestaBusqueda, Usuario } from "@/lib/types";
+import type { Usuario, Lista, RespuestaBusqueda } from "@/lib/types";
+import { SUPERMERCADOS } from "@/lib/types";
 import { WelcomeScreen } from "@/components/welcome-screen";
 import { ProductCard } from "@/components/product-card";
 import { ShoppingList } from "@/components/shopping-list";
 import { ManualAddDialog } from "@/components/manual-add-dialog";
+import { ListManager } from "@/components/list-manager";
+import { SettingsPanel } from "@/components/settings-panel";
+import { Avatar } from "@/components/avatar";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -32,185 +38,431 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { useToast } from "@/hooks/use-toast";
+import { useAjustes, formatearPrecio } from "@/lib/ajustes";
+
+const CLAVE_SESION = "listasmart-usuario-actual";
 
 export default function Home() {
-  const {
-    usuario,
-    supermercado,
-    carrito,
-    seleccionarUsuario,
-    cerrarSesion,
-    setSupermercado,
-    anyadirProducto,
-    quitarProducto,
-    cambiarCantidad,
-    vaciarCarrito,
-    panelListaAbierto,
-    setPanelListaAbierto,
-    total,
-    unidades,
-  } = useTienda();
+  // Sesión local (qué usuario está activo en este dispositivo).
+  const [usuario, setUsuario] = useState<Usuario | null>(null);
+  const [cargandoSesion, setCargandoSesion] = useState(true);
 
-  const { toast } = useToast();
+  // Datos del servidor.
+  const [usuarios, setUsuarios] = useState<Usuario[]>([]);
+  const [listas, setListas] = useState<Lista[]>([]);
+  const [listaActivaId, setListaActivaId] = useState<string | null>(null);
+  const [cargandoListas, setCargandoListas] = useState(false);
 
-  // ── Estado de búsqueda ──────────────────────────────────────────────
+  // Búsqueda.
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebounce(query, 550);
   const [resultados, setResultados] = useState<
-    Array<Omit<Producto, "cantidad" | "origen">>
+    RespuestaBusqueda["productos"]
   >([]);
-  const [cargando, setCargando] = useState(false);
+  const [cargandoBusqueda, setCargandoBusqueda] = useState(false);
   const [buscado, setBuscado] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
 
-  // ── Modo Libre (alta manual) ────────────────────────────────────────
+  // UI.
   const [manualAbierto, setManualAbierto] = useState(false);
+  const [ajustesAbierto, setAjustesAbierto] = useState(false);
+  const [panelListaAbierto, setPanelListaAbierto] = useState(false);
+  const [panelListasAbierto, setPanelListasAbierto] = useState(false);
 
-  // ── Búsqueda al cambiar el término debounced ────────────────────────
+  const { toast } = useToast();
+  const { formatoPrecio, confirmarBorrado, vibracion } = useAjustes();
+
+  // ── Cargar sesión guardada ─────────────────────────────────────────
+  useEffect(() => {
+    try {
+      const guardado = localStorage.getItem(CLAVE_SESION);
+      if (guardado) {
+        const u = JSON.parse(guardado) as Usuario;
+        setUsuario(u);
+      }
+    } catch {
+      /* ignore */
+    }
+    setCargandoSesion(false);
+  }, []);
+
+  // ── Cargar usuarios ────────────────────────────────────────────────
+  const cargarUsuarios = useCallback(async () => {
+    try {
+      const res = await fetch("/api/usuarios", { cache: "no-store" });
+      const data = await res.json();
+      if (data.ok) setUsuarios(data.usuarios);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    cargarUsuarios();
+  }, [cargarUsuarios]);
+
+  // ── Cargar listas ──────────────────────────────────────────────────
+  const cargarListas = useCallback(async () => {
+    setCargandoListas(true);
+    try {
+      const res = await fetch("/api/listas", { cache: "no-store" });
+      const data = await res.json();
+      if (data.ok) {
+        setListas(data.listas);
+        // Si no hay lista activa, seleccionar la primera automáticamente.
+        setListaActivaId((prev) => {
+          if (prev && data.listas.some((l: Lista) => l.id === prev)) return prev;
+          return data.listas[0]?.id ?? null;
+        });
+      }
+    } catch {
+      /* ignore */
+    } finally {
+      setCargandoListas(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (usuario) {
+      // Al entrar a la app, refrescar usuarios (pueden haberse creado en la
+      // pantalla de bienvenida) y cargar las listas.
+      cargarUsuarios();
+      cargarListas();
+    }
+  }, [usuario, cargarListas, cargarUsuarios]);
+
+  // Refrescar listas periódicamente para ver cambios de otros usuarios.
+  useEffect(() => {
+    if (!usuario) return;
+    const intervalo = setInterval(() => {
+      cargarListas();
+      cargarUsuarios();
+    }, 8000);
+    return () => clearInterval(intervalo);
+  }, [usuario, cargarListas, cargarUsuarios]);
+
+  const listaActiva = listas.find((l) => l.id === listaActivaId) ?? null;
+
+  // ── Selección de usuario (inicio de sesión local) ──────────────────
+  const seleccionarUsuario = (u: Usuario) => {
+    setUsuario(u);
+    localStorage.setItem(CLAVE_SESION, JSON.stringify(u));
+  };
+
+  const cerrarSesion = () => {
+    setUsuario(null);
+    localStorage.removeItem(CLAVE_SESION);
+    setListas([]);
+    setListaActivaId(null);
+  };
+
+  // ── Búsqueda con scraping ──────────────────────────────────────────
   const buscar = useCallback(async (termino: string) => {
     if (termino.trim().length < 2) {
       setResultados([]);
       setBuscado(false);
-      setError(null);
+      setErrorBusqueda(null);
       return;
     }
-
-    setCargando(true);
-    setError(null);
-
+    setCargandoBusqueda(true);
+    setErrorBusqueda(null);
     try {
       const res = await fetch(
         `/api/buscar?q=${encodeURIComponent(termino.trim())}&limit=24`
       );
       const data: RespuestaBusqueda = await res.json();
-
       if (data.ok) {
         setResultados(data.productos);
         setBuscado(true);
-        if (data.total === 0 && data.mensaje) {
-          // No disolvemos error: simplemente sin resultados -> Modo Libre.
-        }
       } else {
         setResultados([]);
         setBuscado(true);
-        setError(data.error ?? "No se pudieron cargar resultados.");
+        setErrorBusqueda(data.error ?? null);
       }
     } catch (e) {
       setResultados([]);
       setBuscado(true);
-      setError(
-        e instanceof Error ? e.message : "Error de red al buscar productos."
+      setErrorBusqueda(
+        e instanceof Error ? e.message : "Error de red al buscar."
       );
     } finally {
-      setCargando(false);
+      setCargandoBusqueda(false);
     }
   }, []);
 
   useEffect(() => {
-    if (debouncedQuery) {
-      buscar(debouncedQuery);
-    } else {
+    if (debouncedQuery) buscar(debouncedQuery);
+    else {
       setResultados([]);
       setBuscado(false);
-      setError(null);
+      setErrorBusqueda(null);
     }
   }, [debouncedQuery, buscar]);
 
-  // ── Añadir producto del scraping al carrito ─────────────────────────
-  const anyadirAlCarrito = useCallback(
-    (p: Omit<Producto, "cantidad" | "origen">) => {
-      anyadirProducto({ ...p, origen: p.origen ?? "soysuper" });
-      toast({
-        title: "Producto añadido",
-        description: `${p.nombre} · ${p.precio.toFixed(2).replace(".", ",")}€`,
-      });
+  // ── Añadir producto del scraping a la lista activa ─────────────────
+  const anyadirProducto = useCallback(
+    async (p: RespuestaBusqueda["productos"][number]) => {
+      if (!listaActiva || !usuario) {
+        toast({
+          title: "Selecciona una lista",
+          description: "Crea o elige una lista antes de añadir productos.",
+          variant: "destructive",
+        });
+        return;
+      }
+      try {
+        const res = await fetch(`/api/listas/${listaActiva.id}/items`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nombre: p.nombre,
+            marca: p.marca,
+            precio: p.precio,
+            precioTexto: p.precioTexto,
+            precioUnitario: p.precioUnitario,
+            imagen: p.imagen,
+            url: p.url,
+            supermercado: p.supermercado,
+            origen: "soysuper",
+            addedById: usuario.id,
+          }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          if (vibracion && navigator.vibrate) navigator.vibrate(30);
+          toast({
+            title: "Producto añadido",
+            description: `${p.nombre} · ${formatearPrecio(p.precio, formatoPrecio)}`,
+          });
+          await cargarListas();
+        } else {
+          toast({
+            title: "Error",
+            description: data.error,
+            variant: "destructive",
+          });
+        }
+      } catch {
+        toast({
+          title: "Error de red",
+          description: "No se pudo añadir el producto.",
+          variant: "destructive",
+        });
+      }
     },
-    [anyadirProducto, toast]
+    [listaActiva, usuario, toast, vibracion, formatoPrecio, cargarListas]
   );
 
-  // ── Guardar producto manual ─────────────────────────────────────────
+  // ── Alta manual (Modo Libre) ───────────────────────────────────────
   const guardarManual = useCallback(
-    (p: { nombre: string; marca: string; precio: number; imagen: string }) => {
-      const nuevo: Producto = {
-        id: `manual_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        nombre: p.nombre,
-        marca: p.marca,
-        precio: p.precio,
-        imagen: p.imagen,
-        supermercado: supermercado.nombre,
-        cantidad: 1,
-        origen: "manual",
-      };
-      anyadirProducto(nuevo);
-      setManualAbierto(false);
-      toast({
-        title: "Producto manual añadido",
-        description: `${nuevo.nombre} · ${nuevo.precio
-          .toFixed(2)
-          .replace(".", ",")}€`,
-      });
+    async (p: { nombre: string; marca: string; precio: number; imagen: string }) => {
+      if (!listaActiva || !usuario) return;
+      try {
+        const res = await fetch(`/api/listas/${listaActiva.id}/items`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...p,
+            supermercado: listaActiva.supermercado,
+            origen: "manual",
+            addedById: usuario.id,
+          }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          setManualAbierto(false);
+          toast({ title: "Producto manual añadido", description: p.nombre });
+          await cargarListas();
+        }
+      } catch {
+        toast({
+          title: "Error",
+          description: "No se pudo añadir.",
+          variant: "destructive",
+        });
+      }
     },
-    [anyadirProducto, supermercado, toast]
+    [listaActiva, usuario, toast, cargarListas]
   );
 
-  // ── Pantalla de bienvenida ──────────────────────────────────────────
-  if (!usuario) {
+  // ── Cambiar cantidad de un item ────────────────────────────────────
+  const cambiarCantidad = useCallback(
+    async (itemId: string, delta: number) => {
+      const item = listaActiva?.items.find((i) => i.id === itemId);
+      if (!item) return;
+      const nuevaCant = Math.max(0, item.cantidad + delta);
+      if (nuevaCant === 0) {
+        // Eliminar.
+        await fetch(`/api/items/${itemId}`, { method: "DELETE" });
+      } else {
+        await fetch(`/api/items/${itemId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cantidad: nuevaCant }),
+        });
+      }
+      await cargarListas();
+    },
+    [listaActiva, cargarListas]
+  );
+
+  // ── Quitar item ────────────────────────────────────────────────────
+  const quitarItem = useCallback(
+    async (itemId: string) => {
+      await fetch(`/api/items/${itemId}`, { method: "DELETE" });
+      await cargarListas();
+    },
+    [cargarListas]
+  );
+
+  // ── Vaciar lista ───────────────────────────────────────────────────
+  const vaciarLista = useCallback(async () => {
+    if (!listaActiva) return;
+    // Eliminar todos los items.
+    await Promise.all(
+      listaActiva.items.map((i) =>
+        fetch(`/api/items/${i.id}`, { method: "DELETE" })
+      )
+    );
+    await cargarListas();
+    toast({ title: "Lista vaciada" });
+  }, [listaActiva, cargarListas, toast]);
+
+  // ── Crear lista ────────────────────────────────────────────────────
+  const crearLista = useCallback(
+    async (data: { nombre: string; supermercado: string; compradorId: string | null }) => {
+      if (!usuario) return;
+      try {
+        const res = await fetch("/api/listas", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...data,
+            creadorId: usuario.id,
+          }),
+        });
+        const json = await res.json();
+        if (json.ok) {
+          await cargarListas();
+          setListaActivaId(json.lista.id);
+          toast({ title: "Lista creada", description: data.nombre });
+        }
+      } catch {
+        toast({
+          title: "Error",
+          description: "No se pudo crear la lista.",
+          variant: "destructive",
+        });
+      }
+    },
+    [usuario, cargarListas, toast]
+  );
+
+  // ── Eliminar lista ─────────────────────────────────────────────────
+  const eliminarLista = useCallback(
+    async (id: string) => {
+      try {
+        await fetch(`/api/listas/${id}`, { method: "DELETE" });
+        await cargarListas();
+        toast({ title: "Lista eliminada" });
+      } catch {
+        toast({
+          title: "Error",
+          description: "No se pudo eliminar.",
+          variant: "destructive",
+        });
+      }
+    },
+    [cargarListas, toast]
+  );
+
+  // ── Asignar comprador ──────────────────────────────────────────────
+  const asignarComprador = useCallback(
+    async (usuarioId: string | null) => {
+      if (!listaActiva) return;
+      try {
+        await fetch(`/api/listas/${listaActiva.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ compradorId: usuarioId }),
+        });
+        await cargarListas();
+      } catch {
+        /* ignore */
+      }
+    },
+    [listaActiva, cargarListas]
+  );
+
+  // ── Loading inicial ────────────────────────────────────────────────
+  if (cargandoSesion) {
     return (
-      <div className="min-h-screen flex flex-col bg-stone-50">
-        <WelcomeScreen onSelect={seleccionarUsuario} />
-        <Footer
-          total={0}
-          unidades={0}
-          onAbrirLista={() => {}}
-          mostrarBotonLista={false}
-        />
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
       </div>
     );
   }
 
-  const sinResultados = buscado && resultados.length === 0 && !cargando;
+  // ── Pantalla de bienvenida ─────────────────────────────────────────
+  if (!usuario) {
+    return (
+      <div className="min-h-screen flex flex-col bg-background">
+        <WelcomeScreen
+          onSelect={seleccionarUsuario}
+          onAbrirAjustes={() => setAjustesAbierto(true)}
+        />
+        <Footer
+          total={0}
+          unidades={0}
+          listaActiva={null}
+          onAbrirLista={() => {}}
+          mostrarBotonLista={false}
+          onAbrirAjustes={() => setAjustesAbierto(true)}
+        />
+        <SettingsPanel abierto={ajustesAbierto} onCerrar={() => setAjustesAbierto(false)} />
+      </div>
+    );
+  }
+
+  const sinResultados =
+    buscado && resultados.length === 0 && !cargandoBusqueda;
+  const total = listaActiva?.total ?? 0;
+  const unidades = listaActiva?.unidades ?? 0;
 
   return (
-    <div className="min-h-screen flex flex-col bg-stone-50">
+    <div className="min-h-screen flex flex-col bg-background">
       {/* ── Cabecera ──────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-stone-200">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3">
+      <header className="sticky top-0 z-30 bg-background/90 backdrop-blur-md border-b border-border">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center gap-2 sm:gap-3">
+          {/* Botón menú listas (móvil) */}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="lg:hidden flex-shrink-0"
+            onClick={() => setPanelListasAbierto(true)}
+            aria-label="Ver listas"
+          >
+            <Menu className="w-5 h-5" />
+          </Button>
+
           {/* Logo */}
-          <div className="flex items-center gap-2">
-            <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-emerald-600 text-white">
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <span
+              className="flex items-center justify-center w-9 h-9 rounded-xl text-white"
+              style={{ backgroundColor: "var(--accent-color)" }}
+            >
               <Store className="w-5 h-5" />
             </span>
-            <span className="font-bold text-stone-900 hidden sm:block">
-              ListaSmart
-            </span>
+            <span className="font-bold hidden sm:block">ListaSmart</span>
           </div>
 
-          {/* Selector de supermercado */}
-          <div className="flex-1 min-w-0 overflow-x-auto scrollbar-none">
-            <div className="flex items-center gap-1.5 justify-start sm:justify-center">
-              {SUPERMERCADOS.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => setSupermercado(s)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
-                    supermercado.id === s.id
-                      ? "bg-stone-900 text-white shadow-sm"
-                      : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                  }`}
-                >
-                  <span>{s.emoji}</span>
-                  <span className="hidden md:inline">{s.nombre}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Usuario + cerrar sesión */}
-          <div className="flex items-center gap-2">
+          {/* Usuario actual + ajustes + cerrar sesión */}
+          <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
             <div
-              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-full ${usuario.color}`}
+              className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1.5 rounded-full"
+              style={{ backgroundColor: "var(--accent-soft)" }}
             >
-              <span className="text-lg">{usuario.emoji}</span>
+              <Avatar usuario={usuario} size="sm" />
               <span className="text-sm font-semibold hidden sm:block">
                 {usuario.nombre}
               </span>
@@ -218,8 +470,18 @@ export default function Home() {
             <Button
               variant="ghost"
               size="icon"
+              onClick={() => setAjustesAbierto(true)}
+              aria-label="Ajustes"
+              className="text-muted-foreground"
+            >
+              <Settings className="w-4 h-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={cerrarSesion}
-              className="text-stone-400 hover:text-red-600 hover:bg-red-50"
+              className="text-muted-foreground hover:text-red-600 hover:bg-red-50"
+              aria-label="Cambiar usuario"
               title="Cambiar usuario"
             >
               <LogOut className="w-4 h-4" />
@@ -229,27 +491,47 @@ export default function Home() {
       </header>
 
       {/* ── Contenido principal ──────────────────────────────────── */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-5">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {/* Columna de búsqueda + resultados */}
-          <section className="lg:col-span-2 space-y-4">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Columna izquierda: gestor de listas (desktop) */}
+          <aside className="hidden lg:block lg:col-span-3">
+            <div className="sticky top-[72px]">
+              <ListManager
+                listas={listas}
+                usuarioActual={usuario}
+                listaActivaId={listaActivaId}
+                onSeleccionar={setListaActivaId}
+                onCrear={crearLista}
+                onEliminar={eliminarLista}
+                confirmarBorrado={confirmarBorrado}
+              />
+            </div>
+          </aside>
+
+          {/* Columna central: buscador + resultados */}
+          <section className="lg:col-span-6 space-y-4">
             {/* Buscador */}
             <div className="relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-stone-400 pointer-events-none" />
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground pointer-events-none" />
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Buscar en ${supermercado.nombre} (ej. leche, galletas, aceite)...`}
-                className="pl-12 pr-24 h-14 text-base rounded-2xl border-stone-200 bg-white shadow-sm focus-visible:ring-emerald-500"
+                placeholder={
+                  listaActiva
+                    ? `Buscar para "${listaActiva.nombre}"...`
+                    : "Buscar productos..."
+                }
+                className="pl-12 pr-12 h-14 text-base rounded-2xl shadow-sm"
+                style={{ borderColor: "var(--accent-color)" }}
               />
               <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                {cargando && (
-                  <Loader2 className="w-5 h-5 text-emerald-600 animate-spin" />
+                {cargandoBusqueda && (
+                  <Loader2 className="w-5 h-5 animate-spin" style={{ color: "var(--accent-color)" }} />
                 )}
-                {query && !cargando && (
+                {query && !cargandoBusqueda && (
                   <button
                     onClick={() => setQuery("")}
-                    className="text-stone-400 hover:text-stone-600 p-1"
+                    className="text-muted-foreground hover:text-foreground p-1"
                     aria-label="Limpiar búsqueda"
                   >
                     <X className="w-4 h-4" />
@@ -258,56 +540,96 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Estado: cargando inicial */}
-            {cargando && resultados.length === 0 && (
+            {/* Banner de lista activa (móvil) */}
+            {listaActiva && (
+              <div className="lg:hidden flex items-center gap-2 bg-card border border-border rounded-xl px-3 py-2">
+                <ShoppingCart className="w-4 h-4 flex-shrink-0" style={{ color: "var(--accent-color)" }} />
+                <span className="text-sm font-medium truncate flex-1">
+                  {listaActiva.nombre}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {formatearPrecio(total, formatoPrecio)}
+                </span>
+              </div>
+            )}
+
+            {/* Sin lista activa */}
+            {!listaActiva && !cargandoListas && (
+              <div className="text-center py-12 bg-card border border-dashed border-border rounded-2xl">
+                <p className="text-muted-foreground mb-3">
+                  Crea o selecciona una lista para empezar.
+                </p>
+                <Button
+                  onClick={() => setPanelListasAbierto(true)}
+                  className="lg:hidden text-white"
+                  style={{ backgroundColor: "var(--accent-color)" }}
+                >
+                  <Menu className="w-4 h-4 mr-1.5" />
+                  Ver listas
+                </Button>
+              </div>
+            )}
+
+            {/* Estado cargando búsqueda */}
+            {cargandoBusqueda && resultados.length === 0 && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {Array.from({ length: 6 }).map((_, i) => (
                   <div
                     key={i}
-                    className="bg-white border border-stone-200 rounded-2xl overflow-hidden"
+                    className="bg-card border border-border rounded-2xl overflow-hidden"
                   >
-                    <div className="aspect-square bg-stone-100 animate-pulse" />
+                    <div className="aspect-square bg-muted animate-pulse" />
                     <div className="p-3 space-y-2">
-                      <div className="h-3 w-1/3 bg-stone-100 rounded animate-pulse" />
-                      <div className="h-4 w-2/3 bg-stone-100 rounded animate-pulse" />
-                      <div className="h-8 bg-stone-100 rounded animate-pulse" />
+                      <div className="h-3 w-1/3 bg-muted rounded animate-pulse" />
+                      <div className="h-4 w-2/3 bg-muted rounded animate-pulse" />
+                      <div className="h-8 bg-muted rounded animate-pulse" />
                     </div>
                   </div>
                 ))}
               </div>
             )}
 
-            {/* Estado: sin resultados -> Modo Libre */}
+            {/* Sin resultados -> Modo Libre */}
             {sinResultados && (
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="bg-white border border-amber-200 rounded-2xl p-6 text-center"
+                className="bg-card border border-amber-200 dark:border-amber-900/50 rounded-2xl p-6 text-center"
               >
-                <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-amber-100 text-amber-600 mb-3">
+                <div
+                  className="inline-flex items-center justify-center w-14 h-14 rounded-full mb-3"
+                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent-color)" }}
+                >
                   <ScanSearch className="w-7 h-7" />
                 </div>
-                <h3 className="font-semibold text-stone-800 text-lg">
+                <h3 className="font-semibold text-lg">
                   No encontramos resultados
                   {query && (
-                    <span className="text-stone-500 font-normal">
+                    <span className="text-muted-foreground font-normal">
                       {" "}
                       para “{query}”
                     </span>
                   )}
                 </h3>
-                <p className="text-sm text-stone-500 mt-1.5 max-w-md mx-auto">
-                  {error
+                <p className="text-sm text-muted-foreground mt-1.5 max-w-md mx-auto">
+                  {errorBusqueda
                     ? "Hubo un problema al conectar con Soysuper. Puedes añadir el producto manualmente con el Modo Libre."
-                    : "Soysuper no devolvió coincidencias. Activa el Modo Libre y añade el producto a mano en tu lista."}
+                    : "Soysuper no devolvió coincidencias. Activa el Modo Libre y añade el producto a mano."}
                 </p>
                 <Button
                   onClick={() => setManualAbierto(true)}
-                  className="mt-4 bg-amber-500 hover:bg-amber-600 text-white"
+                  disabled={!listaActiva}
+                  className="mt-4 text-white"
+                  style={{ backgroundColor: "var(--accent-color)" }}
                 >
                   <PackagePlus className="w-4 h-4 mr-1.5" />
                   Añadir manualmente (Modo Libre)
                 </Button>
+                {!listaActiva && (
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Selecciona o crea una lista primero.
+                  </p>
+                )}
               </motion.div>
             )}
 
@@ -315,12 +637,12 @@ export default function Home() {
             {!sinResultados && resultados.length > 0 && (
               <>
                 <div className="flex items-center justify-between">
-                  <p className="text-sm text-stone-500">
-                    <span className="font-semibold text-stone-700">
+                  <p className="text-sm text-muted-foreground">
+                    <span className="font-semibold text-foreground">
                       {resultados.length}
                     </span>{" "}
                     productos · precios de{" "}
-                    <span className="text-emerald-700 font-medium">
+                    <span className="font-medium" style={{ color: "var(--accent-color)" }}>
                       Soysuper
                     </span>
                   </p>
@@ -328,7 +650,8 @@ export default function Home() {
                     variant="outline"
                     size="sm"
                     onClick={() => setManualAbierto(true)}
-                    className="text-stone-600 border-stone-200"
+                    disabled={!listaActiva}
+                    className="text-muted-foreground"
                   >
                     <PackagePlus className="w-3.5 h-3.5 mr-1.5" />
                     Modo Libre
@@ -336,13 +659,16 @@ export default function Home() {
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {resultados.map((p) => {
-                    const enCarrito = carrito.some((c) => c.id === p.id);
+                    const enLista = listaActiva?.items.some(
+                      (i) =>
+                        i.nombre === p.nombre && i.marca === p.marca
+                    );
                     return (
                       <ProductCard
                         key={p.id}
                         producto={p}
-                        enCarrito={enCarrito}
-                        onAdd={() => anyadirAlCarrito(p)}
+                        enCarrito={!!enLista}
+                        onAdd={() => anyadirProducto(p)}
                       />
                     );
                   })}
@@ -350,31 +676,31 @@ export default function Home() {
               </>
             )}
 
-            {/* Estado inicial (sin buscar todavía) */}
-            {!buscado && !cargando && (
+            {/* Estado inicial */}
+            {!buscado && !cargandoBusqueda && listaActiva && (
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="text-center py-16"
+                className="text-center py-12"
               >
-                <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 mb-4">
+                <div
+                  className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4"
+                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent-color)" }}
+                >
                   <Search className="w-8 h-8" />
                 </div>
-                <h2 className="text-xl font-semibold text-stone-800">
-                  Busca cualquier producto
-                </h2>
-                <p className="text-stone-500 mt-1.5 max-w-md mx-auto">
-                  Escribe el nombre de un producto y obtendremos los precios
-                  reales de Soysuper.com en segundos.
+                <h2 className="text-xl font-semibold">Busca cualquier producto</h2>
+                <p className="text-muted-foreground mt-1.5 max-w-md mx-auto">
+                  Escribe y obtendremos los precios reales de Soysuper.com en
+                  segundos.
                 </p>
-                {/* Sugerencias rápidas */}
                 <div className="flex flex-wrap justify-center gap-2 mt-5">
                   {["Leche", "Pan", "Aceite de oliva", "Huevos", "Galletas", "Yogur"].map(
                     (s) => (
                       <button
                         key={s}
                         onClick={() => setQuery(s)}
-                        className="px-3 py-1.5 rounded-full bg-white border border-stone-200 text-sm text-stone-600 hover:border-emerald-400 hover:text-emerald-700 transition-colors"
+                        className="px-3 py-1.5 rounded-full bg-card border border-border text-sm hover:border-foreground/30 transition-colors"
                       >
                         {s}
                       </button>
@@ -384,73 +710,138 @@ export default function Home() {
               </motion.div>
             )}
 
-            {/* Aviso de error discreto */}
-            {error && resultados.length > 0 && (
-              <div className="flex items-center gap-2 text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            {errorBusqueda && resultados.length > 0 && (
+              <div className="flex items-center gap-2 text-xs text-amber-600 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-lg px-3 py-2">
                 <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                 Algunos resultados pueden no estar actualizados.
               </div>
             )}
           </section>
 
-          {/* Columna de la lista de la compra (desktop) */}
-          <aside className="hidden lg:block lg:sticky lg:top-[88px] lg:h-[calc(100vh-180px)]">
-            <ShoppingList
-              carrito={carrito}
-              total={total()}
-              onCambiar={cambiarCantidad}
-              onQuitar={quitarProducto}
-              onVaciar={vaciarCarrito}
-            />
+          {/* Columna derecha: lista de la compra (desktop) */}
+          <aside className="hidden lg:block lg:col-span-3">
+            {listaActiva ? (
+              <div className="sticky top-[72px] h-[calc(100vh-160px)]">
+                <ShoppingList
+                  lista={listaActiva}
+                  usuarios={usuarios}
+                  usuarioActual={usuario}
+                  onCambiarCantidad={cambiarCantidad}
+                  onQuitar={quitarItem}
+                  onVaciar={vaciarLista}
+                  onAsignarComprador={asignarComprador}
+                  confirmarBorrado={confirmarBorrado}
+                />
+              </div>
+            ) : (
+              <div className="sticky top-[72px] bg-card border border-dashed border-border rounded-2xl p-8 text-center">
+                <p className="text-sm text-muted-foreground">
+                  Selecciona una lista para ver sus productos.
+                </p>
+              </div>
+            )}
           </aside>
         </div>
       </main>
 
       {/* ── Footer sticky con total ───────────────────────────────── */}
       <Footer
-        total={total()}
-        unidades={unidades()}
+        total={total}
+        unidades={unidades}
+        listaActiva={listaActiva}
         onAbrirLista={() => setPanelListaAbierto(true)}
-        mostrarBotonLista={carrito.length > 0}
+        mostrarBotonLista={unidades > 0}
+        onAbrirAjustes={() => setAjustesAbierto(true)}
       />
 
-      {/* ── Sheet de la lista (móvil) ─────────────────────────────── */}
-      <Sheet
-        open={panelListaAbierto}
-        onOpenChange={setPanelListaAbierto}
-      >
+      {/* ── Sheet de listas (móvil) ───────────────────────────────── */}
+      <Sheet open={panelListasAbierto} onOpenChange={setPanelListasAbierto}>
         <SheetContent className="w-full sm:max-w-md p-0 flex flex-col">
-          <SheetHeader className="px-4 py-3 border-b border-stone-200">
+          <SheetHeader className="px-4 py-3 border-b border-border flex-row items-center justify-between space-y-0">
             <SheetTitle className="flex items-center gap-2">
-              <ShoppingCart className="w-5 h-5 text-emerald-600" />
-              Mi lista de la compra
+              <ListIcon />
+              Mis listas
+            </SheetTitle>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setPanelListasAbierto(false)}
+              className="h-8 w-8"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Button>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto p-3">
+            <ListManager
+              listas={listas}
+              usuarioActual={usuario}
+              listaActivaId={listaActivaId}
+              onSeleccionar={(id) => {
+                setListaActivaId(id);
+                setPanelListasAbierto(false);
+              }}
+              onCrear={crearLista}
+              onEliminar={eliminarLista}
+              confirmarBorrado={confirmarBorrado}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* ── Sheet de la lista de la compra (móvil) ──────────────── */}
+      <Sheet open={panelListaAbierto} onOpenChange={setPanelListaAbierto}>
+        <SheetContent className="w-full sm:max-w-md p-0 flex flex-col">
+          <SheetHeader className="px-4 py-3 border-b border-border">
+            <SheetTitle className="flex items-center gap-2">
+              <ShoppingCart className="w-5 h-5" style={{ color: "var(--accent-color)" }} />
+              {listaActiva?.nombre ?? "Lista"}
             </SheetTitle>
             <SheetDescription className="sr-only">
-              Gestiona los productos de tu lista de la compra.
+              Productos de la lista de la compra.
             </SheetDescription>
           </SheetHeader>
           <div className="flex-1 min-h-0 p-3">
-            <ShoppingList
-              carrito={carrito}
-              total={total()}
-              onCambiar={cambiarCantidad}
-              onQuitar={quitarProducto}
-              onVaciar={vaciarCarrito}
-            />
+            {listaActiva ? (
+              <ShoppingList
+                lista={listaActiva}
+                usuarios={usuarios}
+                usuarioActual={usuario}
+                onCambiarCantidad={cambiarCantidad}
+                onQuitar={quitarItem}
+                onVaciar={vaciarLista}
+                onAsignarComprador={asignarComprador}
+                confirmarBorrado={confirmarBorrado}
+              />
+            ) : (
+              <p className="text-center text-muted-foreground py-10">
+                Selecciona una lista.
+              </p>
+            )}
           </div>
         </SheetContent>
       </Sheet>
 
       {/* ── Diálogo Modo Libre ────────────────────────────────────── */}
       <ManualAddDialog
+        key={`manual-${manualAbierto}`}
         abierto={manualAbierto}
         onCerrar={() => setManualAbierto(false)}
         onGuardar={guardarManual}
-        supermercadoNombre={supermercado.nombre}
+        supermercadoNombre={listaActiva?.supermercado ?? "la lista"}
         nombreSugerido={query}
+      />
+
+      {/* ── Panel de ajustes ──────────────────────────────────────── */}
+      <SettingsPanel
+        abierto={ajustesAbierto}
+        onCerrar={() => setAjustesAbierto(false)}
       />
     </div>
   );
+}
+
+function ListIcon() {
+  return <ShoppingCart className="w-5 h-5" style={{ color: "var(--accent-color)" }} />;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -460,51 +851,75 @@ export default function Home() {
 function Footer({
   total,
   unidades,
+  listaActiva,
   onAbrirLista,
   mostrarBotonLista,
+  onAbrirAjustes,
 }: {
   total: number;
   unidades: number;
+  listaActiva: Lista | null;
   onAbrirLista: () => void;
   mostrarBotonLista: boolean;
+  onAbrirAjustes: () => void;
 }) {
+  const { formatoPrecio } = useAjustes();
   return (
-    <footer className="sticky bottom-0 z-30 bg-white border-t border-stone-200 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
-      <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600">
+    <footer className="sticky bottom-0 z-30 bg-background border-t border-border shadow-[0_-4px_12px_rgba(0,0,0,0.04)] safe-bottom">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className="flex items-center justify-center w-10 h-10 rounded-xl flex-shrink-0"
+            style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent-color)" }}
+          >
             <Receipt className="w-5 h-5" />
           </div>
-          <div>
-            <p className="text-xs text-stone-400 leading-none">
-              Total de la compra
+          <div className="min-w-0">
+            <p className="text-[11px] text-muted-foreground leading-none truncate">
+              {listaActiva ? listaActiva.nombre : "Total"}
             </p>
-            <p className="text-2xl font-bold text-stone-900 leading-tight">
-              {total.toFixed(2).replace(".", ",")}
-              <span className="text-base font-semibold text-stone-500">€</span>
+            <p className="text-xl sm:text-2xl font-bold leading-tight">
+              {formatearPrecio(total, formatoPrecio)}
             </p>
           </div>
           {unidades > 0 && (
-            <Badge className="bg-stone-900 text-white hover:bg-stone-900 ml-1">
-              {unidades} {unidades === 1 ? "producto" : "productos"}
+            <Badge variant="secondary" className="ml-1 hidden sm:inline-flex">
+              {unidades} {unidades === 1 ? "ud." : "uds."}
             </Badge>
+          )}
+          {listaActiva?.comprador && (
+            <div className="hidden md:flex items-center gap-1 ml-2 px-2 py-1 rounded-full bg-muted">
+              <Avatar usuario={listaActiva.comprador} size="xs" />
+              <span className="text-xs text-muted-foreground">
+                compra {listaActiva.comprador.nombre}
+              </span>
+            </div>
           )}
         </div>
 
-        {mostrarBotonLista && (
-          <Button
-            onClick={onAbrirLista}
-            className="lg:hidden bg-emerald-600 hover:bg-emerald-700 text-white"
-          >
-            <ShoppingCart className="w-4 h-4 mr-1.5" />
-            Ver lista
-          </Button>
-        )}
-        {!mostrarBotonLista && (
-          <p className="text-xs text-stone-400 hidden sm:block">
-            Precios extraídos en vivo de soysuper.com
-          </p>
-        )}
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {mostrarBotonLista && (
+            <Button
+              onClick={onAbrirLista}
+              className="lg:hidden text-white"
+              style={{ backgroundColor: "var(--accent-color)" }}
+            >
+              <ShoppingCart className="w-4 h-4 mr-1.5" />
+              Ver lista
+            </Button>
+          )}
+          {!mostrarBotonLista && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onAbrirAjustes}
+              className="text-muted-foreground"
+            >
+              <Settings className="w-4 h-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">Ajustes</span>
+            </Button>
+          )}
+        </div>
       </div>
     </footer>
   );
