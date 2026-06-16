@@ -1,0 +1,45 @@
+# Dependencias
+node_modules
+.pnp
+.pnp.js
+
+# Build de Next.js
+.next
+out
+
+# Logs
+*.log
+dev.log
+server.log
+
+# Base de datos local
+db/*.db
+db/*.db-journal
+
+# Variables de entorno
+.env*.local
+.env
+
+# Git
+.git
+.gitignore
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Documentación
+README.md
+
+# Ejemplos
+examples
+download
+
+# IDE
+.vscode
+.idea
+
+# Sistema
+.DS_Store
+*.pem

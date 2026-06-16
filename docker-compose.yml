@@ -1,0 +1,44 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# docker-compose.yml - ListaSmart (Scraping de Soysuper con Puppeteer)
+# ─────────────────────────────────────────────────────────────────────────────
+# Levanta toda la aplicación con un solo comando:  docker compose up --build
+#
+# El límite de memoria está fijado en 180 MB (estrictamente por debajo de 200 MB)
+# para dar margen al proceso de scraping con Chromium headless.
+#
+
+services:
+  listasmart:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: listasmart
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Indica a Puppeteer dónde está el Chromium del sistema.
+      - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+      - PUPPETEER_SKIP_DOWNLOAD=true
+      - NODE_ENV=production
+      # Limita el heap de Node.js para mantenerse dentro del límite de RAM.
+      - NODE_OPTIONS=--max-old-space-size=96
+      - NEXT_TELEMETRY_DISABLED=1
+    # ── Límite de memoria estricto: 180 MB (< 200 MB) ──
+    mem_limit: 180m
+    mem_reservation: 128m
+    memswap_limit: 180m
+    # Limitar CPU para no competir con el reparto de memoria.
+    cpus: "0.8"
+    # /dev/shm más grande evita cuelgues de Chromium (aunque el scraper
+    # también usa --disable-dev-shm-usage como doble medida).
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    read_only: false
+    tmpfs:
+      - /tmp:size=32m
