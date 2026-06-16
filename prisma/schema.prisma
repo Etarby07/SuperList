@@ -64,6 +64,8 @@ model ItemLista {
   supermercado String @default("")
   // Origen: "soysuper" (scraping) o "manual" (alta libre).
   origen    String   @default("manual")
+  // Marcado como comprado (tachado) en el Modo Vista.
+  comprado  Boolean  @default(false)
   // Usuario que añadió el producto a la lista.
   addedById String
   addedBy   Usuario  @relation("ItemsAnadidos", fields: [addedById], references: [id], onDelete: Cascade)

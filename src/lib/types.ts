@@ -27,6 +27,8 @@ export interface ItemLista {
   cantidad: number;
   supermercado: string;
   origen: "soysuper" | "manual";
+  /** Marcado como comprado (tachado) en el Modo Vista. */
+  comprado: boolean;
   addedBy: Usuario;
   addedById: string;
   createdAt: string;

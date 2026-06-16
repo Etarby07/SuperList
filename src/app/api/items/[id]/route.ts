@@ -17,11 +17,14 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { cantidad } = body ?? {};
+    const { cantidad, comprado } = body ?? {};
 
     const data: Record<string, unknown> = {};
     if (typeof cantidad === "number" && cantidad >= 0) {
       data.cantidad = Math.floor(cantidad);
+    }
+    if (typeof comprado === "boolean") {
+      data.comprado = comprado;
     }
 
     const item = await db.itemLista.update({

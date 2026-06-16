@@ -1,16 +1,10 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  Plus,
-  ListChecks,
-  Trash2,
-  Calendar,
-  ShoppingCart,
-  Check,
-} from "lucide-react";
+import { Plus, ListChecks, Trash2, Check } from "lucide-react";
 import { useState } from "react";
 import type { Lista, Usuario } from "@/lib/types";
+import { supermercadoPorNombre } from "@/lib/types";
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,8 +29,7 @@ import { SUPERMERCADOS } from "@/lib/types";
 import { formatearPrecio, useAjustes } from "@/lib/ajustes";
 
 /**
- * Gestor de listas: permite crear, seleccionar y eliminar listas.
- * Cada lista muestra quién la creó, quién la comprará, total y unidades.
+ * Gestor de listas: tarjetas limpias y espaciadas.
  */
 export function ListManager({
   listas,
@@ -51,7 +44,11 @@ export function ListManager({
   usuarioActual: Usuario;
   listaActivaId: string | null;
   onSeleccionar: (id: string) => void;
-  onCrear: (data: { nombre: string; supermercado: string; compradorId: string | null }) => void;
+  onCrear: (data: {
+    nombre: string;
+    supermercado: string;
+    compradorId: string | null;
+  }) => void;
   onEliminar: (id: string) => void;
   confirmarBorrado: boolean;
 }) {
@@ -62,6 +59,7 @@ export function ListManager({
   const [eliminarConfirm, setEliminarConfirm] = useState<string | null>(null);
 
   const { formatoPrecio } = useAjustes();
+  const fmt = (n: number) => formatearPrecio(n, formatoPrecio);
 
   const crear = () => {
     if (!nombre.trim()) return;
@@ -87,33 +85,46 @@ export function ListManager({
   };
 
   return (
-    <div className="bg-card border border-border rounded-2xl overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 bg-muted/40 border-b border-border">
+    <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-soft">
+      <div className="flex items-center justify-between px-4 py-3.5 border-b border-border">
         <div className="flex items-center gap-2">
-          <ListChecks className="w-5 h-5" style={{ color: "var(--accent-color)" }} />
-          <h2 className="font-semibold">Listas</h2>
-          <Badge variant="secondary">{listas.length}</Badge>
+          <ListChecks
+            className="w-4 h-4"
+            style={{ color: "var(--accent-color)" }}
+          />
+          <h2 className="font-bold text-sm">Listas</h2>
+          <Badge
+            variant="secondary"
+            className="text-[10px] h-5 bg-muted text-muted-foreground"
+          >
+            {listas.length}
+          </Badge>
         </div>
-        <Button size="sm" variant="outline" onClick={() => setCreando(true)} className="h-8">
-          <Plus className="w-4 h-4 mr-1" />
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setCreando(true)}
+          className="h-8 text-xs transition-all duration-200 hover:scale-105"
+        >
+          <Plus className="w-3.5 h-3.5 mr-1" />
           Nueva
         </Button>
       </div>
 
       <div className="p-2 max-h-[calc(100vh-280px)] overflow-y-auto scrollbar-custom">
         {listas.length === 0 ? (
-          <div className="text-center py-10 px-4">
-            <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-2">
+          <div className="text-center py-12 px-4">
+            <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center mx-auto mb-3">
               <ListChecks className="w-6 h-6 text-muted-foreground" />
             </div>
-            <p className="text-sm font-medium">No hay listas todavía</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Crea una lista para empezar a añadir productos.
+            <p className="text-sm font-medium">Sin listas todavía</p>
+            <p className="text-xs text-muted-foreground mt-1 mb-4">
+              Crea una lista para empezar.
             </p>
             <Button
               size="sm"
               onClick={() => setCreando(true)}
-              className="mt-3 text-white"
+              className="text-white shadow-soft transition-all duration-200 hover:scale-105"
               style={{ backgroundColor: "var(--accent-color)" }}
             >
               <Plus className="w-4 h-4 mr-1" />
@@ -121,59 +132,68 @@ export function ListManager({
             </Button>
           </div>
         ) : (
-          <ul className="space-y-1.5">
+          <ul className="space-y-2">
             <AnimatePresence initial={false}>
               {listas.map((lista) => {
                 const activa = lista.id === listaActivaId;
+                const sm = supermercadoPorNombre(lista.supermercado);
                 return (
                   <motion.li
                     key={lista.id}
                     layout
-                    initial={{ opacity: 0, y: 8 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: -20 }}
+                    exit={{ opacity: 0, x: -16 }}
+                    transition={{ duration: 0.18 }}
                   >
                     <div
-                      className={`group relative rounded-xl border transition-all ${
+                      className={`group relative rounded-xl border transition-all duration-200 ${
                         activa
-                          ? "border-foreground/30 bg-muted/40 shadow-sm"
-                          : "border-border hover:border-foreground/20 hover:bg-muted/20"
+                          ? "border-foreground/30 bg-muted/40 shadow-soft"
+                          : "border-border bg-card hover:border-foreground/15 hover:shadow-soft"
                       }`}
                     >
                       <button
                         onClick={() => onSeleccionar(lista.id)}
-                        className="w-full text-left p-3 pr-9"
+                        className="w-full text-left p-3.5 pr-9"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              {activa && (
-                                <Check className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "var(--accent-color)" }} />
-                              )}
+                          <div className="min-w-0 flex-1 flex items-start gap-2">
+                            {activa && (
+                              <Check
+                                className="w-4 h-4 flex-shrink-0 mt-0.5"
+                                style={{ color: "var(--accent-color)" }}
+                                strokeWidth={3}
+                              />
+                            )}
+                            <div className="min-w-0">
                               <h3 className="font-semibold text-sm truncate">
                                 {lista.nombre}
                               </h3>
+                              <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1.5">
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full"
+                                  style={{ backgroundColor: sm.accent }}
+                                />
+                                {lista.supermercado}
+                              </p>
                             </div>
-                            <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                              <ShoppingCart className="w-3 h-3" />
-                              {lista.supermercado}
-                            </p>
                           </div>
                           <div className="text-right flex-shrink-0">
-                            <p className="text-sm font-bold">
-                              {formatearPrecio(lista.total, formatoPrecio)}
+                            <p className="text-sm font-bold tabular-nums">
+                              {fmt(lista.total)}
                             </p>
-                            <p className="text-[11px] text-muted-foreground">
+                            <p className="text-[10px] text-muted-foreground">
                               {lista.unidades} ud.
                             </p>
                           </div>
                         </div>
 
-                        {/* Autores: creador + comprador */}
-                        <div className="flex items-center gap-3 mt-2">
+                        {/* Autores */}
+                        <div className="flex items-center gap-2 mt-2.5">
                           <div className="flex items-center gap-1">
                             <Avatar usuario={lista.creador} size="xs" />
-                            <span className="text-[11px] text-muted-foreground">
+                            <span className="text-[10px] text-muted-foreground">
                               {lista.creador.id === usuarioActual.id
                                 ? "Tú"
                                 : lista.creador.nombre}
@@ -181,22 +201,23 @@ export function ListManager({
                           </div>
                           {lista.comprador && (
                             <div className="flex items-center gap-1">
-                              <span className="text-[11px] text-muted-foreground">→</span>
+                              <span className="text-[10px] text-muted-foreground/50">
+                                →
+                              </span>
                               <Avatar usuario={lista.comprador} size="xs" />
-                              <span className="text-[11px] text-muted-foreground">
+                              <span className="text-[10px] text-muted-foreground">
                                 {lista.comprador.id === usuarioActual.id
                                   ? "Tú compras"
-                                  : `Compra ${lista.comprador.nombre}`}
+                                  : lista.comprador.nombre}
                               </span>
                             </div>
                           )}
                         </div>
                       </button>
 
-                      {/* Botón eliminar */}
                       <button
                         onClick={() => handleEliminar(lista.id)}
-                        className={`absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center transition-all ${
+                        className={`absolute top-2.5 right-2.5 w-6 h-6 rounded-md flex items-center justify-center transition-all duration-150 ${
                           eliminarConfirm === lista.id
                             ? "bg-red-500 text-white opacity-100"
                             : "bg-muted text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-red-50 hover:text-red-500"
@@ -220,8 +241,8 @@ export function ListManager({
           <DialogHeader>
             <DialogTitle>Nueva lista de la compra</DialogTitle>
             <DialogDescription>
-              Crea una lista que podrá ver y editar cualquier usuario. Tú
-              ({usuarioActual.nombre}) aparecerás como creador.
+              Crea una lista compartida. Tú ({usuarioActual.nombre}) aparecerás
+              como creador.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -246,7 +267,11 @@ export function ListManager({
                 <SelectContent>
                   {SUPERMERCADOS.map((s) => (
                     <SelectItem key={s.id} value={s.nombre}>
-                      {s.emoji} {s.nombre}
+                      <span
+                        className="w-2 h-2 rounded-full inline-block mr-1.5"
+                        style={{ backgroundColor: s.accent }}
+                      />
+                      {s.nombre}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -274,7 +299,7 @@ export function ListManager({
             <Button
               onClick={crear}
               disabled={!nombre.trim()}
-              className="text-white"
+              className="text-white shadow-soft transition-all duration-200 hover:scale-[1.02]"
               style={{ backgroundColor: "var(--accent-color)" }}
             >
               <Plus className="w-4 h-4 mr-1.5" />

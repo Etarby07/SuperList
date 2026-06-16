@@ -12,17 +12,22 @@ import {
   X,
   AlertCircle,
   ScanSearch,
-  Receipt,
   Settings,
   Menu,
-  ArrowLeft,
+  ListChecks,
+  Eye,
+  PencilLine,
+  Receipt,
+  ChevronDown,
+  Check,
 } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
-import type { Usuario, Lista, RespuestaBusqueda } from "@/lib/types";
-import { SUPERMERCADOS } from "@/lib/types";
+import type { Usuario, Lista, RespuestaBusqueda, Supermercado } from "@/lib/types";
+import { SUPERMERCADOS, supermercadoPorNombre } from "@/lib/types";
 import { WelcomeScreen } from "@/components/welcome-screen";
 import { ProductCard } from "@/components/product-card";
 import { ShoppingList } from "@/components/shopping-list";
+import { ListView } from "@/components/list-view";
 import { ManualAddDialog } from "@/components/manual-add-dialog";
 import { ListManager } from "@/components/list-manager";
 import { SettingsPanel } from "@/components/settings-panel";
@@ -37,21 +42,41 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { useAjustes, formatearPrecio } from "@/lib/ajustes";
+import {
+  aplicarAccentSupermercado,
+  limpiarAccentSupermercado,
+} from "@/components/ajustes-provider";
 
 const CLAVE_SESION = "listasmart-usuario-actual";
+const CLAVE_MODO = "listasmart-modo"; // "vista" | "edicion"
+const CLAVE_SUPER = "listasmart-supermercado";
 
 export default function Home() {
-  // Sesión local (qué usuario está activo en este dispositivo).
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [cargandoSesion, setCargandoSesion] = useState(true);
 
-  // Datos del servidor.
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [listas, setListas] = useState<Lista[]>([]);
   const [listaActivaId, setListaActivaId] = useState<string | null>(null);
   const [cargandoListas, setCargandoListas] = useState(false);
+
+  // Modo Vista (visualizar/tachar) vs Modo Edición (buscar/añadir).
+  const [modo, setModo] = useState<"vista" | "edicion">("vista");
+
+  // Supermercado activo (determina el color de acento de toda la app).
+  const [supermercado, setSupermercado] = useState<Supermercado>(
+    SUPERMERCADOS[0]
+  );
 
   // Búsqueda.
   const [query, setQuery] = useState("");
@@ -72,19 +97,39 @@ export default function Home() {
   const { toast } = useToast();
   const { formatoPrecio, confirmarBorrado, vibracion } = useAjustes();
 
-  // ── Cargar sesión guardada ─────────────────────────────────────────
+  // ── Cargar sesión, modo y supermercado guardados ────────────────────
   useEffect(() => {
     try {
-      const guardado = localStorage.getItem(CLAVE_SESION);
-      if (guardado) {
-        const u = JSON.parse(guardado) as Usuario;
-        setUsuario(u);
+      const u = localStorage.getItem(CLAVE_SESION);
+      if (u) setUsuario(JSON.parse(u));
+      const m = localStorage.getItem(CLAVE_MODO);
+      if (m === "vista" || m === "edicion") setModo(m);
+      const sId = localStorage.getItem(CLAVE_SUPER);
+      if (sId) {
+        const s = SUPERMERCADOS.find((x) => x.id === sId);
+        if (s) setSupermercado(s);
       }
     } catch {
       /* ignore */
     }
     setCargandoSesion(false);
   }, []);
+
+  // Aplicar el color de acento del supermercado activo a toda la app.
+  useEffect(() => {
+    aplicarAccentSupermercado(supermercado.accent, supermercado.accentSoft);
+    return () => limpiarAccentSupermercado();
+  }, [supermercado]);
+
+  const cambiarModo = (m: "vista" | "edicion") => {
+    setModo(m);
+    localStorage.setItem(CLAVE_MODO, m);
+  };
+
+  const cambiarSupermercado = (s: Supermercado) => {
+    setSupermercado(s);
+    localStorage.setItem(CLAVE_SUPER, s.id);
+  };
 
   // ── Cargar usuarios ────────────────────────────────────────────────
   const cargarUsuarios = useCallback(async () => {
@@ -109,7 +154,6 @@ export default function Home() {
       const data = await res.json();
       if (data.ok) {
         setListas(data.listas);
-        // Si no hay lista activa, seleccionar la primera automáticamente.
         setListaActivaId((prev) => {
           if (prev && data.listas.some((l: Lista) => l.id === prev)) return prev;
           return data.listas[0]?.id ?? null;
@@ -124,14 +168,12 @@ export default function Home() {
 
   useEffect(() => {
     if (usuario) {
-      // Al entrar a la app, refrescar usuarios (pueden haberse creado en la
-      // pantalla de bienvenida) y cargar las listas.
       cargarUsuarios();
       cargarListas();
     }
   }, [usuario, cargarListas, cargarUsuarios]);
 
-  // Refrescar listas periódicamente para ver cambios de otros usuarios.
+  // Refresco periódico para colaboración.
   useEffect(() => {
     if (!usuario) return;
     const intervalo = setInterval(() => {
@@ -143,7 +185,14 @@ export default function Home() {
 
   const listaActiva = listas.find((l) => l.id === listaActivaId) ?? null;
 
-  // ── Selección de usuario (inicio de sesión local) ──────────────────
+  // Al cambiar de lista activa, si está vacía pasamos a edición; si tiene
+  // items, a vista por defecto.
+  useEffect(() => {
+    if (listaActiva && listaActiva.items.length === 0 && modo === "vista") {
+      cambiarModo("edicion");
+    }
+  }, [listaActivaId, listaActiva, modo]);
+
   const seleccionarUsuario = (u: Usuario) => {
     setUsuario(u);
     localStorage.setItem(CLAVE_SESION, JSON.stringify(u));
@@ -156,7 +205,7 @@ export default function Home() {
     setListaActivaId(null);
   };
 
-  // ── Búsqueda con scraping ──────────────────────────────────────────
+  // ── Búsqueda ───────────────────────────────────────────────────────
   const buscar = useCallback(async (termino: string) => {
     if (termino.trim().length < 2) {
       setResultados([]);
@@ -182,9 +231,7 @@ export default function Home() {
     } catch (e) {
       setResultados([]);
       setBuscado(true);
-      setErrorBusqueda(
-        e instanceof Error ? e.message : "Error de red al buscar."
-      );
+      setErrorBusqueda(e instanceof Error ? e.message : "Error de red.");
     } finally {
       setCargandoBusqueda(false);
     }
@@ -199,7 +246,7 @@ export default function Home() {
     }
   }, [debouncedQuery, buscar]);
 
-  // ── Añadir producto del scraping a la lista activa ─────────────────
+  // ── Añadir producto del scraping ───────────────────────────────────
   const anyadirProducto = useCallback(
     async (p: RespuestaBusqueda["productos"][number]) => {
       if (!listaActiva || !usuario) {
@@ -235,17 +282,11 @@ export default function Home() {
             description: `${p.nombre} · ${formatearPrecio(p.precio, formatoPrecio)}`,
           });
           await cargarListas();
-        } else {
-          toast({
-            title: "Error",
-            description: data.error,
-            variant: "destructive",
-          });
         }
       } catch {
         toast({
-          title: "Error de red",
-          description: "No se pudo añadir el producto.",
+          title: "Error",
+          description: "No se pudo añadir.",
           variant: "destructive",
         });
       }
@@ -253,7 +294,7 @@ export default function Home() {
     [listaActiva, usuario, toast, vibracion, formatoPrecio, cargarListas]
   );
 
-  // ── Alta manual (Modo Libre) ───────────────────────────────────────
+  // ── Alta manual ────────────────────────────────────────────────────
   const guardarManual = useCallback(
     async (p: { nombre: string; marca: string; precio: number; imagen: string }) => {
       if (!listaActiva || !usuario) return;
@@ -285,14 +326,13 @@ export default function Home() {
     [listaActiva, usuario, toast, cargarListas]
   );
 
-  // ── Cambiar cantidad de un item ────────────────────────────────────
+  // ── Cambiar cantidad ───────────────────────────────────────────────
   const cambiarCantidad = useCallback(
     async (itemId: string, delta: number) => {
       const item = listaActiva?.items.find((i) => i.id === itemId);
       if (!item) return;
       const nuevaCant = Math.max(0, item.cantidad + delta);
       if (nuevaCant === 0) {
-        // Eliminar.
         await fetch(`/api/items/${itemId}`, { method: "DELETE" });
       } else {
         await fetch(`/api/items/${itemId}`, {
@@ -306,7 +346,38 @@ export default function Home() {
     [listaActiva, cargarListas]
   );
 
-  // ── Quitar item ────────────────────────────────────────────────────
+  // ── Toggle comprado (Modo Vista) ────────────────────────────────────
+  const toggleComprado = useCallback(
+    async (itemId: string, comprado: boolean) => {
+      if (vibracion && navigator.vibrate) navigator.vibrate(20);
+      await fetch(`/api/items/${itemId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ comprado }),
+      });
+      await cargarListas();
+    },
+    [cargarListas, vibracion]
+  );
+
+  // ── Desmarcar todos ────────────────────────────────────────────────
+  const desmarcarTodos = useCallback(async () => {
+    if (!listaActiva) return;
+    await Promise.all(
+      listaActiva.items
+        .filter((i) => i.comprado)
+        .map((i) =>
+          fetch(`/api/items/${i.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ comprado: false }),
+          })
+        )
+    );
+    await cargarListas();
+    toast({ title: "Productos desmarcados" });
+  }, [listaActiva, cargarListas, toast]);
+
   const quitarItem = useCallback(
     async (itemId: string) => {
       await fetch(`/api/items/${itemId}`, { method: "DELETE" });
@@ -315,10 +386,8 @@ export default function Home() {
     [cargarListas]
   );
 
-  // ── Vaciar lista ───────────────────────────────────────────────────
   const vaciarLista = useCallback(async () => {
     if (!listaActiva) return;
-    // Eliminar todos los items.
     await Promise.all(
       listaActiva.items.map((i) =>
         fetch(`/api/items/${i.id}`, { method: "DELETE" })
@@ -328,23 +397,24 @@ export default function Home() {
     toast({ title: "Lista vaciada" });
   }, [listaActiva, cargarListas, toast]);
 
-  // ── Crear lista ────────────────────────────────────────────────────
   const crearLista = useCallback(
-    async (data: { nombre: string; supermercado: string; compradorId: string | null }) => {
+    async (data: {
+      nombre: string;
+      supermercado: string;
+      compradorId: string | null;
+    }) => {
       if (!usuario) return;
       try {
         const res = await fetch("/api/listas", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...data,
-            creadorId: usuario.id,
-          }),
+          body: JSON.stringify({ ...data, creadorId: usuario.id }),
         });
         const json = await res.json();
         if (json.ok) {
           await cargarListas();
           setListaActivaId(json.lista.id);
+          cambiarModo("edicion");
           toast({ title: "Lista creada", description: data.nombre });
         }
       } catch {
@@ -358,7 +428,6 @@ export default function Home() {
     [usuario, cargarListas, toast]
   );
 
-  // ── Eliminar lista ─────────────────────────────────────────────────
   const eliminarLista = useCallback(
     async (id: string) => {
       try {
@@ -376,7 +445,6 @@ export default function Home() {
     [cargarListas, toast]
   );
 
-  // ── Asignar comprador ──────────────────────────────────────────────
   const asignarComprador = useCallback(
     async (usuarioId: string | null) => {
       if (!listaActiva) return;
@@ -394,7 +462,6 @@ export default function Home() {
     [listaActiva, cargarListas]
   );
 
-  // ── Loading inicial ────────────────────────────────────────────────
   if (cargandoSesion) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -403,7 +470,6 @@ export default function Home() {
     );
   }
 
-  // ── Pantalla de bienvenida ─────────────────────────────────────────
   if (!usuario) {
     return (
       <div className="min-h-screen flex flex-col bg-background">
@@ -411,15 +477,14 @@ export default function Home() {
           onSelect={seleccionarUsuario}
           onAbrirAjustes={() => setAjustesAbierto(true)}
         />
-        <Footer
-          total={0}
-          unidades={0}
-          listaActiva={null}
-          onAbrirLista={() => {}}
-          mostrarBotonLista={false}
+        <FooterSimple
           onAbrirAjustes={() => setAjustesAbierto(true)}
+          mostrarAjustes
         />
-        <SettingsPanel abierto={ajustesAbierto} onCerrar={() => setAjustesAbierto(false)} />
+        <SettingsPanel
+          abierto={ajustesAbierto}
+          onCerrar={() => setAjustesAbierto(false)}
+        />
       </div>
     );
   }
@@ -428,17 +493,18 @@ export default function Home() {
     buscado && resultados.length === 0 && !cargandoBusqueda;
   const total = listaActiva?.total ?? 0;
   const unidades = listaActiva?.unidades ?? 0;
+  const comprados = listaActiva?.items.filter((i) => i.comprado).length ?? 0;
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col">
       {/* ── Cabecera ──────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-30 bg-background/90 backdrop-blur-md border-b border-border">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center gap-2 sm:gap-3">
+      <header className="sticky top-0 z-30 bg-background/70 backdrop-blur-xl border-b border-border/60">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
           {/* Botón menú listas (móvil) */}
           <Button
             variant="ghost"
             size="icon"
-            className="lg:hidden flex-shrink-0"
+            className="lg:hidden flex-shrink-0 h-9 w-9 text-muted-foreground"
             onClick={() => setPanelListasAbierto(true)}
             aria-label="Ver listas"
           >
@@ -446,47 +512,91 @@ export default function Home() {
           </Button>
 
           {/* Logo */}
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-2.5 flex-shrink-0">
             <span
-              className="flex items-center justify-center w-9 h-9 rounded-xl text-white"
+              className="flex items-center justify-center w-9 h-9 rounded-xl text-white shadow-soft transition-all duration-200"
               style={{ backgroundColor: "var(--accent-color)" }}
             >
-              <Store className="w-5 h-5" />
+              <Store className="w-4 h-4" />
             </span>
-            <span className="font-bold hidden sm:block">ListaSmart</span>
+            <span className="font-bold hidden sm:block tracking-tight">
+              SuperList
+            </span>
           </div>
 
-          {/* Usuario actual + ajustes + cerrar sesión */}
-          <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
-            <div
-              className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-1.5 rounded-full"
-              style={{ backgroundColor: "var(--accent-soft)" }}
-            >
-              <Avatar usuario={usuario} size="sm" />
-              <span className="text-sm font-semibold hidden sm:block">
-                {usuario.nombre}
-              </span>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setAjustesAbierto(true)}
-              aria-label="Ajustes"
-              className="text-muted-foreground"
-            >
-              <Settings className="w-4 h-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={cerrarSesion}
-              className="text-muted-foreground hover:text-red-600 hover:bg-red-50"
-              aria-label="Cambiar usuario"
-              title="Cambiar usuario"
-            >
-              <LogOut className="w-4 h-4" />
-            </Button>
-          </div>
+          {/* Selector supermercado */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="hidden sm:flex items-center gap-2 h-9 px-3 rounded-xl border border-border bg-card hover:bg-muted/50 transition-all duration-200">
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: supermercado.accent }}
+                />
+                <span className="text-sm font-medium">
+                  {supermercado.nombre}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56">
+              <DropdownMenuLabel className="text-xs text-muted-foreground">
+                Supermercado
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {SUPERMERCADOS.map((s) => (
+                <DropdownMenuItem
+                  key={s.id}
+                  onClick={() => cambiarSupermercado(s)}
+                  className="cursor-pointer gap-2"
+                >
+                  <span
+                    className="w-2 h-2 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: s.accent }}
+                  />
+                  <span className="flex-1">{s.nombre}</span>
+                  {supermercado.id === s.id && (
+                    <Check
+                      className="w-4 h-4"
+                      style={{ color: "var(--accent-color)" }}
+                    />
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Espaciador */}
+          <div className="flex-1" />
+
+          {/* Usuario */}
+          <button
+            className="flex items-center gap-2 h-9 pl-1 pr-3 rounded-full bg-card border border-border hover:bg-muted/50 transition-all duration-200"
+            title={usuario.nombre}
+          >
+            <Avatar usuario={usuario} size="sm" />
+            <span className="text-sm font-semibold hidden sm:block">
+              {usuario.nombre}
+            </span>
+          </button>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setAjustesAbierto(true)}
+            aria-label="Ajustes"
+            className="text-muted-foreground hover:text-foreground h-9 w-9"
+          >
+            <Settings className="w-4 h-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={cerrarSesion}
+            className="text-muted-foreground hover:text-red-600 hover:bg-red-50 h-9 w-9"
+            aria-label="Cambiar usuario"
+          >
+            <LogOut className="w-4 h-4" />
+          </Button>
         </div>
       </header>
 
@@ -508,56 +618,22 @@ export default function Home() {
             </div>
           </aside>
 
-          {/* Columna central: buscador + resultados */}
-          <section className="lg:col-span-6 space-y-4">
-            {/* Buscador */}
-            <div className="relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground pointer-events-none" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={
-                  listaActiva
-                    ? `Buscar para "${listaActiva.nombre}"...`
-                    : "Buscar productos..."
-                }
-                className="pl-12 pr-12 h-14 text-base rounded-2xl shadow-sm"
-                style={{ borderColor: "var(--accent-color)" }}
-              />
-              <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                {cargandoBusqueda && (
-                  <Loader2 className="w-5 h-5 animate-spin" style={{ color: "var(--accent-color)" }} />
-                )}
-                {query && !cargandoBusqueda && (
-                  <button
-                    onClick={() => setQuery("")}
-                    className="text-muted-foreground hover:text-foreground p-1"
-                    aria-label="Limpiar búsqueda"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Banner de lista activa (móvil) */}
-            {listaActiva && (
-              <div className="lg:hidden flex items-center gap-2 bg-card border border-border rounded-xl px-3 py-2">
-                <ShoppingCart className="w-4 h-4 flex-shrink-0" style={{ color: "var(--accent-color)" }} />
-                <span className="text-sm font-medium truncate flex-1">
-                  {listaActiva.nombre}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {formatearPrecio(total, formatoPrecio)}
-                </span>
-              </div>
-            )}
-
-            {/* Sin lista activa */}
-            {!listaActiva && !cargandoListas && (
-              <div className="text-center py-12 bg-card border border-dashed border-border rounded-2xl">
-                <p className="text-muted-foreground mb-3">
-                  Crea o selecciona una lista para empezar.
+          {/* Columna central */}
+          <section className="lg:col-span-9 space-y-4">
+            {!listaActiva ? (
+              <div className="text-center py-20 bg-card border border-dashed border-border rounded-2xl">
+                <div
+                  className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    color: "var(--accent-color)",
+                  }}
+                >
+                  <ListChecks className="w-8 h-8" />
+                </div>
+                <h2 className="text-xl font-semibold">No hay lista seleccionada</h2>
+                <p className="text-muted-foreground mt-1.5 mb-4">
+                  Crea una lista para empezar a añadir productos.
                 </p>
                 <Button
                   onClick={() => setPanelListasAbierto(true)}
@@ -568,189 +644,291 @@ export default function Home() {
                   Ver listas
                 </Button>
               </div>
-            )}
-
-            {/* Estado cargando búsqueda */}
-            {cargandoBusqueda && resultados.length === 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="bg-card border border-border rounded-2xl overflow-hidden"
-                  >
-                    <div className="aspect-square bg-muted animate-pulse" />
-                    <div className="p-3 space-y-2">
-                      <div className="h-3 w-1/3 bg-muted rounded animate-pulse" />
-                      <div className="h-4 w-2/3 bg-muted rounded animate-pulse" />
-                      <div className="h-8 bg-muted rounded animate-pulse" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Sin resultados -> Modo Libre */}
-            {sinResultados && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-card border border-amber-200 dark:border-amber-900/50 rounded-2xl p-6 text-center"
-              >
-                <div
-                  className="inline-flex items-center justify-center w-14 h-14 rounded-full mb-3"
-                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent-color)" }}
-                >
-                  <ScanSearch className="w-7 h-7" />
-                </div>
-                <h3 className="font-semibold text-lg">
-                  No encontramos resultados
-                  {query && (
-                    <span className="text-muted-foreground font-normal">
-                      {" "}
-                      para “{query}”
-                    </span>
-                  )}
-                </h3>
-                <p className="text-sm text-muted-foreground mt-1.5 max-w-md mx-auto">
-                  {errorBusqueda
-                    ? "Hubo un problema al conectar con Soysuper. Puedes añadir el producto manualmente con el Modo Libre."
-                    : "Soysuper no devolvió coincidencias. Activa el Modo Libre y añade el producto a mano."}
-                </p>
-                <Button
-                  onClick={() => setManualAbierto(true)}
-                  disabled={!listaActiva}
-                  className="mt-4 text-white"
-                  style={{ backgroundColor: "var(--accent-color)" }}
-                >
-                  <PackagePlus className="w-4 h-4 mr-1.5" />
-                  Añadir manualmente (Modo Libre)
-                </Button>
-                {!listaActiva && (
-                  <p className="text-xs text-muted-foreground mt-2">
-                    Selecciona o crea una lista primero.
-                  </p>
-                )}
-              </motion.div>
-            )}
-
-            {/* Resultados */}
-            {!sinResultados && resultados.length > 0 && (
+            ) : (
               <>
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-muted-foreground">
-                    <span className="font-semibold text-foreground">
-                      {resultados.length}
-                    </span>{" "}
-                    productos · precios de{" "}
-                    <span className="font-medium" style={{ color: "var(--accent-color)" }}>
-                      Soysuper
-                    </span>
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setManualAbierto(true)}
-                    disabled={!listaActiva}
-                    className="text-muted-foreground"
-                  >
-                    <PackagePlus className="w-3.5 h-3.5 mr-1.5" />
-                    Modo Libre
-                  </Button>
+                {/* ── Toggle Modo Vista / Edición ─────────────────── */}
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h1 className="text-xl sm:text-2xl font-bold truncate">
+                      {listaActiva.nombre}
+                    </h1>
+                    <Badge variant="secondary" className="hidden sm:inline-flex">
+                      {listaActiva.supermercado}
+                    </Badge>
+                  </div>
+
+                  {/* Segmento de modo */}
+                  <div className="flex items-center bg-card border border-border rounded-xl p-1">
+                    <button
+                      onClick={() => cambiarModo("vista")}
+                      className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${
+                        modo === "vista"
+                          ? "text-white shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                      style={
+                        modo === "vista"
+                          ? { backgroundColor: "var(--accent-color)" }
+                          : undefined
+                      }
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span className="hidden sm:inline">Vista</span>
+                    </button>
+                    <button
+                      onClick={() => cambiarModo("edicion")}
+                      className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${
+                        modo === "edicion"
+                          ? "text-white shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                      style={
+                        modo === "edicion"
+                          ? { backgroundColor: "var(--accent-color)" }
+                          : undefined
+                      }
+                    >
+                      <PencilLine className="w-4 h-4" />
+                      <span className="hidden sm:inline">Editar</span>
+                    </button>
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {resultados.map((p) => {
-                    const enLista = listaActiva?.items.some(
-                      (i) =>
-                        i.nombre === p.nombre && i.marca === p.marca
-                    );
-                    return (
-                      <ProductCard
-                        key={p.id}
-                        producto={p}
-                        enCarrito={!!enLista}
-                        onAdd={() => anyadirProducto(p)}
+
+                {/* ── Contenido según modo ────────────────────────── */}
+                <AnimatePresence mode="wait">
+                  {modo === "vista" ? (
+                    <motion.div
+                      key="vista"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <ListView
+                        lista={listaActiva}
+                        usuarios={usuarios}
+                        usuarioActual={usuario}
+                        onToggleComprado={toggleComprado}
+                        onQuitar={quitarItem}
+                        onDesmarcarTodo={desmarcarTodos}
+                        onAsignarComprador={asignarComprador}
                       />
-                    );
-                  })}
-                </div>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="edicion"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.2 }}
+                      className="grid grid-cols-1 lg:grid-cols-5 gap-4"
+                    >
+                      {/* Buscador + resultados */}
+                      <div className="lg:col-span-3 space-y-4">
+                        {/* Buscador */}
+                        <div className="relative">
+                          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground pointer-events-none" />
+                          <Input
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder="Buscar en Soysuper..."
+                            className="pl-12 pr-12 h-14 text-base rounded-2xl shadow-sm focus-visible:ring-2"
+                          />
+                          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                            {cargandoBusqueda && (
+                              <Loader2
+                                className="w-5 h-5 animate-spin"
+                                style={{ color: "var(--accent-color)" }}
+                              />
+                            )}
+                            {query && !cargandoBusqueda && (
+                              <button
+                                onClick={() => setQuery("")}
+                                className="text-muted-foreground hover:text-foreground p-1"
+                                aria-label="Limpiar"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Cargando */}
+                        {cargandoBusqueda && resultados.length === 0 && (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                            {Array.from({ length: 6 }).map((_, i) => (
+                              <div
+                                key={i}
+                                className="bg-card border border-border rounded-2xl overflow-hidden"
+                              >
+                                <div className="aspect-square bg-muted animate-pulse" />
+                                <div className="p-3 space-y-2">
+                                  <div className="h-3 w-1/3 bg-muted rounded animate-pulse" />
+                                  <div className="h-4 w-2/3 bg-muted rounded animate-pulse" />
+                                  <div className="h-8 bg-muted rounded animate-pulse" />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Sin resultados */}
+                        {sinResultados && (
+                          <motion.div
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="bg-card border border-amber-200 dark:border-amber-900/50 rounded-2xl p-6 text-center"
+                          >
+                            <div
+                              className="inline-flex items-center justify-center w-14 h-14 rounded-full mb-3"
+                              style={{
+                                backgroundColor: "var(--accent-soft)",
+                                color: "var(--accent-color)",
+                              }}
+                            >
+                              <ScanSearch className="w-7 h-7" />
+                            </div>
+                            <h3 className="font-semibold text-lg">
+                              No encontramos resultados
+                              {query && (
+                                <span className="text-muted-foreground font-normal">
+                                  {" "}
+                                  para “{query}”
+                                </span>
+                              )}
+                            </h3>
+                            <p className="text-sm text-muted-foreground mt-1.5 max-w-md mx-auto">
+                              {errorBusqueda
+                                ? "Hubo un problema al conectar con Soysuper. Puedes añadir el producto manualmente."
+                                : "Soysuper no devolvió coincidencias. Activa el Modo Libre y añádelo a mano."}
+                            </p>
+                            <Button
+                              onClick={() => setManualAbierto(true)}
+                              className="mt-4 text-white"
+                              style={{ backgroundColor: "var(--accent-color)" }}
+                            >
+                              <PackagePlus className="w-4 h-4 mr-1.5" />
+                              Añadir manualmente
+                            </Button>
+                          </motion.div>
+                        )}
+
+                        {/* Resultados */}
+                        {!sinResultados && resultados.length > 0 && (
+                          <>
+                            <div className="flex items-center justify-between">
+                              <p className="text-sm text-muted-foreground">
+                                <span className="font-semibold text-foreground">
+                                  {resultados.length}
+                                </span>{" "}
+                                productos ·{" "}
+                                <span style={{ color: "var(--accent-color)" }}>
+                                  Soysuper
+                                </span>
+                              </p>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setManualAbierto(true)}
+                                className="text-muted-foreground"
+                              >
+                                <PackagePlus className="w-3.5 h-3.5 mr-1.5" />
+                                Modo Libre
+                              </Button>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                              {resultados.map((p) => {
+                                const enLista = listaActiva.items.some(
+                                  (i) =>
+                                    i.nombre === p.nombre &&
+                                    i.marca === p.marca
+                                );
+                                return (
+                                  <ProductCard
+                                    key={p.id}
+                                    producto={p}
+                                    enCarrito={!!enLista}
+                                    onAdd={() => anyadirProducto(p)}
+                                  />
+                                );
+                              })}
+                            </div>
+                          </>
+                        )}
+
+                        {/* Estado inicial */}
+                        {!buscado && !cargandoBusqueda && (
+                          <div className="text-center py-12">
+                            <div
+                              className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4"
+                              style={{
+                                backgroundColor: "var(--accent-soft)",
+                                color: "var(--accent-color)",
+                              }}
+                            >
+                              <Search className="w-8 h-8" />
+                            </div>
+                            <h2 className="text-lg font-semibold">
+                              Busca cualquier producto
+                            </h2>
+                            <p className="text-muted-foreground mt-1.5 max-w-md mx-auto text-sm">
+                              Escribe y obtendremos los precios reales de
+                              Soysuper.com en segundos.
+                            </p>
+                            <div className="flex flex-wrap justify-center gap-2 mt-5">
+                              {[
+                                "Leche",
+                                "Pan",
+                                "Aceite",
+                                "Huevos",
+                                "Galletas",
+                                "Yogur",
+                              ].map((s) => (
+                                <button
+                                  key={s}
+                                  onClick={() => setQuery(s)}
+                                  className="px-3 py-1.5 rounded-full bg-card border border-border text-sm hover:border-foreground/30 transition-colors"
+                                >
+                                  {s}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Lista de la compra (edición) */}
+                      <div className="lg:col-span-2">
+                        <div className="lg:sticky lg:top-[72px] lg:h-[calc(100vh-160px)]">
+                          <ShoppingList
+                            lista={listaActiva}
+                            usuarios={usuarios}
+                            usuarioActual={usuario}
+                            onCambiarCantidad={cambiarCantidad}
+                            onQuitar={quitarItem}
+                            onVaciar={vaciarLista}
+                            onAsignarComprador={asignarComprador}
+                            confirmarBorrado={confirmarBorrado}
+                          />
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </>
             )}
-
-            {/* Estado inicial */}
-            {!buscado && !cargandoBusqueda && listaActiva && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="text-center py-12"
-              >
-                <div
-                  className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-4"
-                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent-color)" }}
-                >
-                  <Search className="w-8 h-8" />
-                </div>
-                <h2 className="text-xl font-semibold">Busca cualquier producto</h2>
-                <p className="text-muted-foreground mt-1.5 max-w-md mx-auto">
-                  Escribe y obtendremos los precios reales de Soysuper.com en
-                  segundos.
-                </p>
-                <div className="flex flex-wrap justify-center gap-2 mt-5">
-                  {["Leche", "Pan", "Aceite de oliva", "Huevos", "Galletas", "Yogur"].map(
-                    (s) => (
-                      <button
-                        key={s}
-                        onClick={() => setQuery(s)}
-                        className="px-3 py-1.5 rounded-full bg-card border border-border text-sm hover:border-foreground/30 transition-colors"
-                      >
-                        {s}
-                      </button>
-                    )
-                  )}
-                </div>
-              </motion.div>
-            )}
-
-            {errorBusqueda && resultados.length > 0 && (
-              <div className="flex items-center gap-2 text-xs text-amber-600 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-lg px-3 py-2">
-                <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                Algunos resultados pueden no estar actualizados.
-              </div>
-            )}
           </section>
-
-          {/* Columna derecha: lista de la compra (desktop) */}
-          <aside className="hidden lg:block lg:col-span-3">
-            {listaActiva ? (
-              <div className="sticky top-[72px] h-[calc(100vh-160px)]">
-                <ShoppingList
-                  lista={listaActiva}
-                  usuarios={usuarios}
-                  usuarioActual={usuario}
-                  onCambiarCantidad={cambiarCantidad}
-                  onQuitar={quitarItem}
-                  onVaciar={vaciarLista}
-                  onAsignarComprador={asignarComprador}
-                  confirmarBorrado={confirmarBorrado}
-                />
-              </div>
-            ) : (
-              <div className="sticky top-[72px] bg-card border border-dashed border-border rounded-2xl p-8 text-center">
-                <p className="text-sm text-muted-foreground">
-                  Selecciona una lista para ver sus productos.
-                </p>
-              </div>
-            )}
-          </aside>
         </div>
       </main>
 
       {/* ── Footer sticky con total ───────────────────────────────── */}
-      <Footer
+      <FooterSimple
         total={total}
         unidades={unidades}
+        comprados={comprados}
         listaActiva={listaActiva}
         onAbrirLista={() => setPanelListaAbierto(true)}
-        mostrarBotonLista={unidades > 0}
+        mostrarBotonLista={modo === "edicion" && unidades > 0}
         onAbrirAjustes={() => setAjustesAbierto(true)}
       />
 
@@ -759,7 +937,10 @@ export default function Home() {
         <SheetContent className="w-full sm:max-w-md p-0 flex flex-col">
           <SheetHeader className="px-4 py-3 border-b border-border flex-row items-center justify-between space-y-0">
             <SheetTitle className="flex items-center gap-2">
-              <ListIcon />
+              <ListChecks
+                className="w-5 h-5"
+                style={{ color: "var(--accent-color)" }}
+              />
               Mis listas
             </SheetTitle>
             <Button
@@ -768,7 +949,7 @@ export default function Home() {
               onClick={() => setPanelListasAbierto(false)}
               className="h-8 w-8"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <X className="w-4 h-4" />
             </Button>
           </SheetHeader>
           <div className="flex-1 overflow-y-auto p-3">
@@ -788,12 +969,15 @@ export default function Home() {
         </SheetContent>
       </Sheet>
 
-      {/* ── Sheet de la lista de la compra (móvil) ──────────────── */}
+      {/* ── Sheet de la lista de la compra (móvil, modo edición) ── */}
       <Sheet open={panelListaAbierto} onOpenChange={setPanelListaAbierto}>
         <SheetContent className="w-full sm:max-w-md p-0 flex flex-col">
           <SheetHeader className="px-4 py-3 border-b border-border">
             <SheetTitle className="flex items-center gap-2">
-              <ShoppingCart className="w-5 h-5" style={{ color: "var(--accent-color)" }} />
+              <ShoppingCart
+                className="w-5 h-5"
+                style={{ color: "var(--accent-color)" }}
+              />
               {listaActiva?.nombre ?? "Lista"}
             </SheetTitle>
             <SheetDescription className="sr-only">
@@ -821,7 +1005,6 @@ export default function Home() {
         </SheetContent>
       </Sheet>
 
-      {/* ── Diálogo Modo Libre ────────────────────────────────────── */}
       <ManualAddDialog
         key={`manual-${manualAbierto}`}
         abierto={manualAbierto}
@@ -831,7 +1014,6 @@ export default function Home() {
         nombreSugerido={query}
       />
 
-      {/* ── Panel de ajustes ──────────────────────────────────────── */}
       <SettingsPanel
         abierto={ajustesAbierto}
         onCerrar={() => setAjustesAbierto(false)}
@@ -840,43 +1022,50 @@ export default function Home() {
   );
 }
 
-function ListIcon() {
-  return <ShoppingCart className="w-5 h-5" style={{ color: "var(--accent-color)" }} />;
-}
-
 // ──────────────────────────────────────────────────────────────────────────
 // Footer sticky con el total en tiempo real
 // ──────────────────────────────────────────────────────────────────────────
 
-function Footer({
-  total,
-  unidades,
-  listaActiva,
+function FooterSimple({
+  total = 0,
+  unidades = 0,
+  comprados = 0,
+  listaActiva = null,
   onAbrirLista,
-  mostrarBotonLista,
+  mostrarBotonLista = false,
   onAbrirAjustes,
+  mostrarAjustes = false,
 }: {
-  total: number;
-  unidades: number;
-  listaActiva: Lista | null;
-  onAbrirLista: () => void;
-  mostrarBotonLista: boolean;
+  total?: number;
+  unidades?: number;
+  comprados?: number;
+  listaActiva?: Lista | null;
+  onAbrirLista?: () => void;
+  mostrarBotonLista?: boolean;
   onAbrirAjustes: () => void;
+  mostrarAjustes?: boolean;
 }) {
   const { formatoPrecio } = useAjustes();
   return (
-    <footer className="sticky bottom-0 z-30 bg-background border-t border-border shadow-[0_-4px_12px_rgba(0,0,0,0.04)] safe-bottom">
+    <footer className="sticky bottom-0 z-30 bg-background/95 backdrop-blur-lg border-t border-border shadow-[0_-4px_12px_rgba(0,0,0,0.04)] safe-bottom print:hidden">
       <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div
             className="flex items-center justify-center w-10 h-10 rounded-xl flex-shrink-0"
-            style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent-color)" }}
+            style={{
+              backgroundColor: "var(--accent-soft)",
+              color: "var(--accent-color)",
+            }}
           >
             <Receipt className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <p className="text-[11px] text-muted-foreground leading-none truncate">
-              {listaActiva ? listaActiva.nombre : "Total"}
+              {listaActiva
+                ? comprados > 0
+                  ? `${comprados}/${unidades} comprados · ${listaActiva.nombre}`
+                  : listaActiva.nombre
+                : "Total"}
             </p>
             <p className="text-xl sm:text-2xl font-bold leading-tight">
               {formatearPrecio(total, formatoPrecio)}
@@ -898,7 +1087,7 @@ function Footer({
         </div>
 
         <div className="flex items-center gap-2 flex-shrink-0">
-          {mostrarBotonLista && (
+          {mostrarBotonLista && onAbrirLista ? (
             <Button
               onClick={onAbrirLista}
               className="lg:hidden text-white"
@@ -907,8 +1096,7 @@ function Footer({
               <ShoppingCart className="w-4 h-4 mr-1.5" />
               Ver lista
             </Button>
-          )}
-          {!mostrarBotonLista && (
+          ) : mostrarAjustes ? (
             <Button
               variant="ghost"
               size="sm"
@@ -918,7 +1106,7 @@ function Footer({
               <Settings className="w-4 h-4 sm:mr-1.5" />
               <span className="hidden sm:inline">Ajustes</span>
             </Button>
-          )}
+          ) : null}
         </div>
       </div>
     </footer>

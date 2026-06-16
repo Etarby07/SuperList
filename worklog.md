@@ -91,3 +91,47 @@ Verificación con Agent Browser (desktop + móvil):
 
 Stage Summary:
 - App ahora colaborativa y persistente en BD (SQLite). Múltiples usuarios comparten listas, cada producto registra su autor, cada lista tiene creador y comprador asignado. Panel de ajustes completo modifica la interfaz en vivo. Optimizada para móvil con drawers y footer sticky.
+
+---
+Task ID: 10 (v3)
+Agent: main
+Task: Rediseñar interfaz más bonita/ordenada + añadir Modo Vista cómodo para visualizar listas
+
+Work Log:
+- Esquema Prisma: añadido campo `comprado Boolean` a ItemLista + db:push + db:generate
+- API /api/items/[id] PUT: soporta actualizar `comprado` (toggle tachado)
+- Tipo ItemLista: añadido campo `comprado: boolean`
+- Pantalla de bienvenida rediseñada: hero con gradiente sutil, métricas (listas/productos/total), tarjetas de usuario con hover "Entrar →", features badges, mejor jerarquía visual
+- NUEVO componente ListView (Modo Vista): vista cómoda tipo recibo con:
+  * Cabecera con banda de color, nombre, supermercado, creador, botón Imprimir
+  * Selector de quién compra
+  * Barra de progreso animada (X de Y productos, %)
+  * 3 totales: Pendiente / En el carrito / Total
+  * Productos agrupados por autor con checkbox grande para tachar
+  * Animación de check al tachar, texto tachado en comprados
+  * Botón "Desmarcar todo"
+  * Resumen final tipo recibo + mensaje "¡Lista completada!" al 100%
+- Página principal reescrita con toggle Modo Vista / Modo Edición:
+  * Vista por defecto (lectura/tachar), Edición para buscar/añadir
+  * Persistencia del modo en localStorage
+  * Auto-switch a edición si la lista está vacía
+  * Animaciones de transición entre modos
+  * Layout mejorado: 3 columnas desktop (listas | contenido), drawers móvil
+- CSS: añadidos estilos de impresión (@media print) para imprimir el Modo Vista limpio
+- Bug corregido: regenerado Prisma Client tras añadir campo `comprado` (daba error 500 "Unknown argument comprado")
+- Footer mejorado: muestra "X/Y comprados · nombre lista" cuando hay progreso
+
+Verificación con Agent Browser (desktop + móvil):
+- Pantalla bienvenida: métricas, tarjetas con hover, todo renderiza ✓
+- Modo Vista carga por defecto: cabecera recibo, progreso 0/3, totales, agrupación por autor ✓
+- Tachar producto: checkbox animado, progreso sube a 1/3, "EN EL CARRITO" se actualiza ✓
+- Tachar todos: "3 de 3 productos" + mensaje "¡Lista completada!" ✓
+- Cambiar a Modo Edición: buscador + sugerencias + lista lateral con cantidades ✓
+- Búsqueda "yogur": 24 productos reales de Soysuper ✓
+- Vista móvil 375px: toggle funciona, footer muestra "3/3 comprados · Compra semanal 5,76€" ✓
+- Desmarcar productos: vuelve a estado inicial ✓
+- Lint: 0 errores, 0 warnings
+- Sin errores de runtime en consola ni en dev.log
+
+Stage Summary:
+- Interfaz rediseñada más bonita y ordenada. Nuevo Modo Vista ofrece visualización cómoda tipo recibo con checkboxes para tachar productos al comprar, progreso animado y totales. Modo Edición mantiene el buscador + lista lateral. Persistencia del modo, animaciones fluidas, responsive y optimizado para móvil.
