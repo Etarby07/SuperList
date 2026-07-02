@@ -48,6 +48,7 @@ export function ListManager({
     nombre: string;
     supermercado: string;
     compradorId: string | null;
+    presupuesto: number | null;
   }) => void;
   onEliminar: (id: string) => void;
   confirmarBorrado: boolean;
@@ -56,6 +57,7 @@ export function ListManager({
   const [nombre, setNombre] = useState("");
   const [supermercado, setSupermercado] = useState("Mercadona");
   const [compradorId, setCompradorId] = useState<string>("nadie");
+  const [presupuesto, setPresupuesto] = useState("");
   const [eliminarConfirm, setEliminarConfirm] = useState<string | null>(null);
 
   const { formatoPrecio } = useAjustes();
@@ -63,14 +65,17 @@ export function ListManager({
 
   const crear = () => {
     if (!nombre.trim()) return;
+    const presupuestoNum = parseFloat(presupuesto.replace(",", ".")) || 0;
     onCrear({
       nombre: nombre.trim(),
       supermercado,
       compradorId: compradorId === "nadie" ? null : compradorId,
+      presupuesto: presupuestoNum > 0 ? presupuestoNum : null,
     });
     setNombre("");
     setSupermercado("Mercadona");
     setCompradorId("nadie");
+    setPresupuesto("");
     setCreando(false);
   };
 
@@ -289,6 +294,19 @@ export function ListManager({
               </Select>
               <p className="text-xs text-muted-foreground">
                 Podrás asignarlo o cambiarlo más tarde desde la lista.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="l-presupuesto">Presupuesto (opcional, €)</Label>
+              <Input
+                id="l-presupuesto"
+                value={presupuesto}
+                onChange={(e) => setPresupuesto(e.target.value)}
+                placeholder="Ej. 50"
+                inputMode="decimal"
+              />
+              <p className="text-xs text-muted-foreground">
+                Te avisaremos cuando el total lo supere.
               </p>
             </div>
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Search,
@@ -22,6 +22,7 @@ import {
   Check,
 } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
+import { useAtajos } from "@/hooks/use-atajos";
 import type { Usuario, Lista, RespuestaBusqueda, Supermercado } from "@/lib/types";
 import { SUPERMERCADOS, supermercadoPorNombre } from "@/lib/types";
 import { WelcomeScreen } from "@/components/welcome-screen";
@@ -64,6 +65,7 @@ const CLAVE_SUPER = "listasmart-supermercado";
 export default function Home() {
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [cargandoSesion, setCargandoSesion] = useState(true);
+  const inputBusquedaRef = useRef<HTMLInputElement>(null);
 
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [listas, setListas] = useState<Lista[]>([]);
@@ -402,6 +404,7 @@ export default function Home() {
       nombre: string;
       supermercado: string;
       compradorId: string | null;
+      presupuesto: number | null;
     }) => {
       if (!usuario) return;
       try {
@@ -461,6 +464,23 @@ export default function Home() {
     },
     [listaActiva, cargarListas]
   );
+
+  // ── Atajos de teclado ──────────────────────────────────────────────
+  // Cmd/Ctrl+K → enfocar el buscador y cambiar a modo edición.
+  // Esc → cerrar diálogos abiertos.
+  useAtajos({
+    "mod+k": () => {
+      if (listaActiva && modo !== "edicion") cambiarModo("edicion");
+      setTimeout(() => inputBusquedaRef.current?.focus(), 60);
+    },
+    escape: () => {
+      if (manualAbierto) setManualAbierto(false);
+      else if (ajustesAbierto) setAjustesAbierto(false);
+      else if (panelListaAbierto) setPanelListaAbierto(false);
+      else if (panelListasAbierto) setPanelListasAbierto(false);
+      else if (query) setQuery("");
+    },
+  });
 
   if (cargandoSesion) {
     return (
@@ -727,14 +747,21 @@ export default function Home() {
                       <div className="lg:col-span-3 space-y-4">
                         {/* Buscador */}
                         <div className="relative">
-                          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground pointer-events-none" />
+                          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground pointer-events-none z-10" />
                           <Input
+                            ref={inputBusquedaRef}
                             value={query}
                             onChange={(e) => setQuery(e.target.value)}
                             placeholder="Buscar en Soysuper..."
-                            className="pl-12 pr-12 h-14 text-base rounded-2xl shadow-sm focus-visible:ring-2"
+                            className="pl-12 pr-20 h-14 text-base rounded-2xl shadow-sm focus-visible:ring-2 relative"
                           />
-                          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                          {/* Indicador del atajo ⌘K */}
+                          {!query && !cargandoBusqueda && (
+                            <kbd className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 items-center gap-0.5 h-7 px-2 rounded-md bg-muted text-[11px] font-medium text-muted-foreground border border-border pointer-events-none">
+                              <span className="text-[10px]">⌘</span>K
+                            </kbd>
+                          )}
+                          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2 z-10">
                             {cargandoBusqueda && (
                               <Loader2
                                 className="w-5 h-5 animate-spin"

@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAjustes, formatearPrecio } from "@/lib/ajustes";
+import { PresupuestoBarra } from "@/components/presupuesto-barra";
 
 /**
  * Modo Vista: presentación cómoda y ordenada de la lista de la compra,
@@ -192,6 +193,11 @@ export function ListView({
                 transition={{ duration: 0.4, ease: "easeOut" }}
               />
             </div>
+          </div>
+
+          {/* Barra de presupuesto (si la lista tiene uno fijado) */}
+          <div className="mt-4 -mx-5 -mb-1 print:hidden">
+            <PresupuestoBarra total={lista.total} presupuesto={lista.presupuesto} />
           </div>
 
           {/* Totales */}

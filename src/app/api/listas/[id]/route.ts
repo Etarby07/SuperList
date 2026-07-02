@@ -67,7 +67,7 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { nombre, supermercado, compradorId } = body ?? {};
+    const { nombre, supermercado, compradorId, presupuesto } = body ?? {};
 
     const data: Record<string, unknown> = {};
     if (typeof nombre === "string" && nombre.trim()) {
@@ -79,6 +79,12 @@ export async function PUT(
     // compradorId puede ser null (desasignar) o un id válido.
     if (compradorId === null || typeof compradorId === "string") {
       data.compradorId = compradorId || null;
+    }
+    // presupuesto: number para fijar, null para quitar.
+    if (presupuesto === null) {
+      data.presupuesto = null;
+    } else if (typeof presupuesto === "number" && presupuesto >= 0) {
+      data.presupuesto = presupuesto;
     }
 
     const lista = await db.lista.update({

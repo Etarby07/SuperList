@@ -135,3 +135,34 @@ Verificación con Agent Browser (desktop + móvil):
 
 Stage Summary:
 - Interfaz rediseñada más bonita y ordenada. Nuevo Modo Vista ofrece visualización cómoda tipo recibo con checkboxes para tachar productos al comprar, progreso animado y totales. Modo Edición mantiene el buscador + lista lateral. Persistencia del modo, animaciones fluidas, responsive y optimizado para móvil.
+
+---
+Task ID: 15 (Funciones guays + optimización)
+Agent: main
+Task: Añadir funciones útiles ligeras, mejorar interfaz y optimizar rendimiento
+
+Work Log:
+- Schema Prisma: añadido campo `presupuesto Float?` a Lista + db:push
+- types.ts: añadido `presupuesto: number | null` a interfaz Lista
+- /api/listas POST y PUT: soportan campo presupuesto
+- Scraper: añadida CACHÉ EN MEMORIA (5 min) con Map + limpieza periódica cada 10min. Misma búsqueda repetida pasa de 3.8s a 0.009s (430x más rápida). Función priorizarMarcaBlanca reconstruida
+- /api/buscar: pasa marcaBlanca al scraper, devuelve marcaBlanca en respuesta
+- NUEVO hook use-atajos.ts: atajos de teclado globales (mod+k, escape, etc.) con soporte para no interferir en inputs
+- NUEVO componente presupuesto-barra.tsx: barra de progreso de presupuesto con 3 estados (verde normal, ámbar al 85%, rojo si superado), animación fluida, muestra restante/excedente
+- page.tsx: atajos Cmd+K (foco buscador + modo edición) y Esc (cerrar diálogos en cascada), indicador visual ⌘K en el buscador, ref al input
+- list-manager: diálogo de crear lista ahora tiene campo Presupuesto opcional
+- shopping-list: integra PresupuestoBarra entre cabecera e items
+- list-view: integra PresupuestoBarra en cabecera del Modo Vista
+- Reconstruidos types.ts y ajustes-provider.tsx con Write (se habían revertido a versiones viejas)
+
+Verificación con Agent Browser:
+- App carga correctamente, entra como Ana ✓
+- Indicador ⌘K visible en buscador (Modo Edición) ✓
+- Presupuesto: lista con presupuesto 10€ + item 12,50€ → barra muestra "Presupuesto superado" ✓
+- Móvil 375px: footer muestra total correctamente ✓
+- Caché scraper: 1ª búsqueda "pan" = 3.8s, 2ª = 0.009s (430x más rápida) ✓
+- Lint: 0 errores, 0 warnings
+- Sin errores de runtime
+
+Stage Summary:
+- Funciones guays añadidas: presupuesto con aviso visual al superarlo, atajos de teclado (Cmd+K buscar, Esc cerrar), indicador visual del atajo. Optimización clave: caché en memoria del scraper (5 min) que hace que búsquedas repetidas sean 430x más rápidas sin coste de Chromium. Todo ligero y fluido.

@@ -34,6 +34,8 @@ model Lista {
   id           String   @id @default(cuid())
   nombre       String
   supermercado String   @default("Mercadona")
+  // Presupuesto opcional para avisar al superarlo (en euros).
+  presupuesto  Float?
   // Usuario que creó la lista.
   creadorId    String
   creador      Usuario  @relation("ListasCreadas", fields: [creadorId], references: [id], onDelete: Cascade)

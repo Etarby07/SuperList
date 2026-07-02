@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { nombre, supermercado, creadorId, compradorId } = body ?? {};
+    const { nombre, supermercado, creadorId, compradorId, presupuesto } = body ?? {};
 
     if (!nombre || typeof nombre !== "string" || !nombre.trim()) {
       return NextResponse.json(
@@ -76,6 +76,8 @@ export async function POST(request: NextRequest) {
         nombre: nombre.trim().slice(0, 60),
         supermercado:
           typeof supermercado === "string" ? supermercado.slice(0, 40) : "Mercadona",
+        presupuesto:
+          typeof presupuesto === "number" && presupuesto > 0 ? presupuesto : null,
         creadorId,
         compradorId:
           typeof compradorId === "string" && compradorId ? compradorId : null,

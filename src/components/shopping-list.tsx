@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/select";
 import { useAjustes, formatearPrecio } from "@/lib/ajustes";
 import { supermercadoPorNombre } from "@/lib/types";
+import { PresupuestoBarra } from "@/components/presupuesto-barra";
 
 /**
  * Ticket de compra: diseño limpio tipo recibo moderno.
@@ -127,6 +128,9 @@ export function ShoppingList({
           </div>
         </div>
       </div>
+
+      {/* Barra de presupuesto (si la lista tiene uno fijado) */}
+      <PresupuestoBarra total={lista.total} presupuesto={lista.presupuesto} />
 
       {/* Items */}
       <ScrollArea className="flex-1 min-h-0 scrollbar-custom">

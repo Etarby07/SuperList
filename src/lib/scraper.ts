@@ -184,21 +184,58 @@ function parsePrecio(texto: string): number {
   return isNaN(n) ? 0 : n;
 }
 
+// ────────────────────────────────────────────────────────────────────────────
+// Caché en memoria de búsquedas recientes (5 min)
+// ────────────────────────────────────────────────────────────────────────────
+
+interface EntradaCache {
+  ts: number;
+  resultado: ResultadoBusqueda;
+}
+
+const CACHE_BUSQUEDAS = new Map<string, EntradaCache>();
+const TTL_CACHE = 5 * 60 * 1000; // 5 minutos
+
+// Limpieza periódica del caché para no acumular memoria indefinidamente.
+setInterval(() => {
+  const ahora = Date.now();
+  for (const [clave, entrada] of CACHE_BUSQUEDAS) {
+    if (ahora - entrada.ts > TTL_CACHE) {
+      CACHE_BUSQUEDAS.delete(clave);
+    }
+  }
+}, 10 * 60 * 1000).unref?.();
+
 /**
  * Busca productos en Soysuper.com extrayendo los resultados de la página
  * de búsqueda. Devuelve un array limpio de productos. Si no hay resultados
  * o falla la carga, devuelve un array vacío (para activar el "Modo Libre").
  *
+ * Incluye una caché en memoria de 5 minutos para no repetir scraping de
+ * búsquedas idénticas (ej. el mismo término varias veces en poco tiempo).
+ *
  * @param query Término de búsqueda (ej. "leche entera").
  * @param limite Número máximo de productos a devolver (por defecto 24).
+ * @param marcaBlanca Si se indica, los productos de esta marca aparecen
+ *                    primero en los resultados (priorización por supermercado).
  */
 export async function buscarEnSoysuper(
   query: string,
-  limite = 24
+  limite = 24,
+  marcaBlanca?: string
 ): Promise<ResultadoBusqueda> {
   const termino = query.trim();
   if (!termino) {
     return { query: "", total: 0, productos: [], fuente: "soysuper.com" };
+  }
+
+  // ── Caché en memoria (5 min) ───────────────────────────────────────
+  // Clave: término + límite + marca blanca. Si la búsqueda ya se hizo
+  // recientemente, se devuelve el resultado cacheado sin lanzar Chromium.
+  const claveCache = `${termino.toLowerCase()}|${limite}|${marcaBlanca ?? ""}`;
+  const cacheado = CACHE_BUSQUEDAS.get(claveCache);
+  if (cacheado && Date.now() - cacheado.ts < 5 * 60 * 1000) {
+    return cacheado.resultado;
   }
 
   const url = `https://soysuper.com/search?q=${encodeURIComponent(termino)}`;
@@ -296,12 +333,20 @@ export async function buscarEnSoysuper(
       });
     }, limite);
 
-    return {
+    // Priorizar productos de la marca blanca del supermercado seleccionado.
+    const productosOrdenados = priorizarMarcaBlanca(productos, marcaBlanca);
+
+    const resultado: ResultadoBusqueda = {
       query: termino,
-      total: productos.length,
-      productos,
+      total: productosOrdenados.length,
+      productos: productosOrdenados,
       fuente: "soysuper.com",
     };
+
+    // Guardar en caché para no repetir scraping en 5 min.
+    CACHE_BUSQUEDAS.set(claveCache, { ts: Date.now(), resultado });
+
+    return resultado;
   } catch (error) {
     // Cualquier fallo se trata como "sin resultados" para activar Modo Libre.
     console.error(
@@ -324,6 +369,29 @@ export async function buscarEnSoysuper(
       }
     }
   }
+}
+
+/**
+ * Ordena los productos para que los de la marca blanca del supermercado
+ * seleccionado aparezcan primero. Los demás mantienen su orden original.
+ * Es una operación O(n) ligera, sin impacto en el rendimiento.
+ */
+function priorizarMarcaBlanca<T extends { marca: string }>(
+  productos: T[],
+  marcaBlanca?: string
+): T[] {
+  if (!marcaBlanca || marcaBlanca.length === 0) return productos;
+  const mb = marcaBlanca.toLowerCase();
+  const prioritarios: T[] = [];
+  const resto: T[] = [];
+  for (const p of productos) {
+    if (p.marca && p.marca.toLowerCase().includes(mb)) {
+      prioritarios.push(p);
+    } else {
+      resto.push(p);
+    }
+  }
+  return [...prioritarios, ...resto];
 }
 
 /**
