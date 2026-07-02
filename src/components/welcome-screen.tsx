@@ -10,9 +10,12 @@ import {
   ShoppingBag,
   ArrowRight,
   Trash2,
+  Grid3x3,
 } from "lucide-react";
 import type { Usuario, Lista } from "@/lib/types";
+import { CATEGORIAS } from "@/lib/types";
 import { Avatar } from "@/components/avatar";
+import { SupermercadosGrid } from "@/components/supermarket-logo";
 import { UserEditorDialog } from "@/components/user-editor-dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -357,6 +360,53 @@ export function WelcomeScreen({
             </div>
           )}
         </motion.div>
+
+        {/* ── Sección visual: supermercados + categorías (desktop) ──── */}
+        {usuarios.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.6 }}
+            className="mt-12 space-y-8"
+          >
+            {/* Supermercados disponibles */}
+            <div className="text-center">
+              <p className="text-[13px] font-medium text-muted-foreground mb-4">
+                Compara precios en todos estos supermercados
+              </p>
+              <SupermercadosGrid />
+            </div>
+
+            {/* Categorías de productos */}
+            <div>
+              <div className="flex items-center justify-center gap-2 mb-4">
+                <Grid3x3
+                  className="w-4 h-4 text-muted-foreground"
+                  strokeWidth={1.75}
+                />
+                <p className="text-[13px] font-medium text-muted-foreground">
+                  Explora por categorías
+                </p>
+              </div>
+              <div className="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 gap-2 max-w-3xl mx-auto">
+                {CATEGORIAS.map((cat, i) => (
+                  <motion.div
+                    key={cat.nombre}
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: 0.2, delay: 0.7 + i * 0.02 }}
+                    className="flex flex-col items-center gap-1.5 p-3"
+                  >
+                    <span className="text-2xl leading-none">{cat.emoji}</span>
+                    <span className="text-[11px] font-medium text-foreground/60 leading-tight text-center">
+                      {cat.nombre}
+                    </span>
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        )}
       </div>
 
       <UserEditorDialog

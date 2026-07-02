@@ -544,14 +544,22 @@ export default function Home() {
             </span>
           </div>
 
-          {/* Selector supermercado */}
+          {/* Selector supermercado con logo visual */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="hidden sm:flex items-center gap-2 h-9 px-3 rounded-xl border border-border bg-card hover:bg-muted/50 transition-all duration-200">
+              <button className="hidden sm:flex items-center gap-2 h-9 pl-1.5 pr-3 rounded-xl border border-border bg-card hover:bg-muted/50 transition-all duration-200">
                 <span
-                  className="w-2 h-2 rounded-full"
+                  className="flex items-center justify-center w-6 h-6 rounded-lg text-white text-[11px] font-bold flex-shrink-0"
                   style={{ backgroundColor: supermercado.accent }}
-                />
+                >
+                  {supermercado.id === "mercadona" ? "M" :
+                   supermercado.id === "carrefour" ? "C" :
+                   supermercado.id === "dia" ? "D" :
+                   supermercado.id === "lidl" ? "L" :
+                   supermercado.id === "alcampo" ? "A" :
+                   supermercado.id === "eroski" ? "E" :
+                   supermercado.id === "consum" ? "C" : "S"}
+                </span>
                 <span className="text-sm font-medium">
                   {supermercado.nombre}
                 </span>
@@ -567,12 +575,20 @@ export default function Home() {
                 <DropdownMenuItem
                   key={s.id}
                   onClick={() => cambiarSupermercado(s)}
-                  className="cursor-pointer gap-2"
+                  className="cursor-pointer gap-2.5"
                 >
                   <span
-                    className="w-2 h-2 rounded-full flex-shrink-0"
+                    className="flex items-center justify-center w-6 h-6 rounded-lg text-white text-[11px] font-bold flex-shrink-0"
                     style={{ backgroundColor: s.accent }}
-                  />
+                  >
+                    {s.id === "mercadona" ? "M" :
+                     s.id === "carrefour" ? "C" :
+                     s.id === "dia" ? "D" :
+                     s.id === "lidl" ? "L" :
+                     s.id === "alcampo" ? "A" :
+                     s.id === "eroski" ? "E" :
+                     s.id === "consum" ? "C" : "S"}
+                  </span>
                   <span className="flex-1">{s.nombre}</span>
                   {supermercado.id === s.id && (
                     <Check

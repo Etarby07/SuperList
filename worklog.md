@@ -166,3 +166,29 @@ Verificación con Agent Browser:
 
 Stage Summary:
 - Funciones guays añadidas: presupuesto con aviso visual al superarlo, atajos de teclado (Cmd+K buscar, Esc cerrar), indicador visual del atajo. Optimización clave: caché en memoria del scraper (5 min) que hace que búsquedas repetidas sean 430x más rápidas sin coste de Chromium. Todo ligero y fluido.
+
+---
+Task ID: 16 (Logos visuales + categorías en desktop)
+Agent: main
+Task: Hacer la app más visual con logos de supermercados y añadir categorías en el espacio vacío de escritorio
+
+Work Log:
+- NUEVO componente supermarket-logo.tsx: SupermarketLogo (badge branded con inicial + color de marca) + SupermercadosGrid (chips de todos los supers)
+- welcome-screen.tsx: añadida sección visual debajo de los usuarios con:
+  * Grid de supermercados disponibles (chips con logo+nombre: Mercadona M, Carrefour C, Dia D, Lidl L, etc.)
+  * Grid de categorías de productos (20 categorías con emoji: Lácteos, Yogures, Quesos, Pan, etc.)
+  * Animaciones escalonadas de aparición
+- page.tsx header: selector de supermercado ahora muestra logo visual (cuadrado rounded-lg con inicial + color de marca) en vez de un simple punto de color
+- page.tsx dropdown: cada opción del selector tiene su logo visual con inicial+color
+- list-manager.tsx: tarjetas de lista ahora muestran logo mini del supermercado (w-4 h-4 con inicial) en vez de punto de color
+
+Verificación con Agent Browser:
+- Welcome: "Compara precios en todos estos supermercados" + chips Mercadona/Carrefour + "Explora por categorías" + Lácteos/Yogures/etc ✓
+- Header: botón selector muestra "M Mercadona" (logo visual) ✓
+- Dropdown: "M Mercadona", "C Carrefour", "L Lidl" (cada uno con su inicial+color) ✓
+- ListManager: tarjetas muestran "M Mercadona" con logo mini ✓
+- Lint: 0 errores, 0 warnings
+- Sin errores de runtime
+
+Stage Summary:
+- App más visual: logos branded de supermercados (inicial + color de marca) en header, dropdown, tarjetas de lista y pantalla de bienvenida. Categorías de productos añadidas en el espacio vacío de la pantalla de bienvenida (desktop) con grid de 20 categorías + grid de supermercados disponibles.

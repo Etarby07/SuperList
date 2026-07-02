@@ -177,9 +177,17 @@ export function ListManager({
                               </h3>
                               <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1.5">
                                 <span
-                                  className="w-1.5 h-1.5 rounded-full"
+                                  className="flex items-center justify-center w-4 h-4 rounded text-white text-[9px] font-bold flex-shrink-0"
                                   style={{ backgroundColor: sm.accent }}
-                                />
+                                >
+                                  {sm.id === "mercadona" ? "M" :
+                                   sm.id === "carrefour" ? "C" :
+                                   sm.id === "dia" ? "D" :
+                                   sm.id === "lidl" ? "L" :
+                                   sm.id === "alcampo" ? "A" :
+                                   sm.id === "eroski" ? "E" :
+                                   sm.id === "consum" ? "C" : "S"}
+                                </span>
                                 {lista.supermercado}
                               </p>
                             </div>
