@@ -192,3 +192,31 @@ Verificación con Agent Browser:
 
 Stage Summary:
 - App más visual: logos branded de supermercados (inicial + color de marca) en header, dropdown, tarjetas de lista y pantalla de bienvenida. Categorías de productos añadidas en el espacio vacío de la pantalla de bienvenida (desktop) con grid de 20 categorías + grid de supermercados disponibles.
+
+---
+Task ID: 17 (README + Dockerización para GitHub)
+Agent: main
+Task: README sencillo para GitHub + guía paso a paso para dockerizar y subir a Docker Hub (obligatorio)
+
+Work Log:
+- docker-compose.yml reescrito: ahora usa `image: tuusuario/superlist:latest` (Docker Hub) por defecto, con bloque `build` comentado para desarrollo local. Añadido volumen `superlist-data` para persistir la BD SQLite. Añadida variable DATABASE_URL apuntando al volumen.
+- .env.example creado: variables DATABASE_URL, PUPPETEER_*, NODE_ENV, NODE_OPTIONS con comentarios explicativos
+- README.md reescrito completo y sencillo (no técnico excesivo):
+  * Características de la app
+  * Tabla de tecnología
+  * Guía paso a paso de Dockerización (10 pasos): clonar → construir → probar → crear cuenta Docker Hub → login → tag → push → configurar compose → desplegar en servidor → actualizar
+  * Bloque resumen de despliegue rápido (4 comandos)
+  * Tabla de comandos útiles de Docker
+  * Desarrollo local sin Docker
+  * Estructura del proyecto
+  * Optimizaciones de rendimiento
+  * Solución de problemas (OOM, Puppeteer, Soysuper, push)
+  * Licencia y aviso
+
+Verificación:
+- YAML del docker-compose válido ✓
+- App sigue funcionando HTTP 200 ✓
+- Lint: 0 errores, 0 warnings
+
+Stage Summary:
+- README.md completo y sencillo listo para GitHub con guía de 10 pasos para dockerizar y subir a Docker Hub (forma obligatoria de desplegar). docker-compose.yml configurado para usar imagen de Docker Hub por defecto con persistencia de BD.

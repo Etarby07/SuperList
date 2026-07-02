@@ -1,18 +1,30 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# docker-compose.yml - ListaSmart (Scraping de Soysuper con Puppeteer)
+# docker-compose.yml - SuperList (Scraping de Soysuper con Puppeteer)
 # ─────────────────────────────────────────────────────────────────────────────
-# Levanta toda la aplicación con un solo comando:  docker compose up --build
 #
-# El límite de memoria está fijado en 180 MB (estrictamente por debajo de 200 MB)
+# FORMA RECOMENDADA DE USO: descargar la imagen pública de Docker Hub.
+#
+#   docker compose up -d
+#
+# Si quieres construir la imagen localmente (para desarrollo), usa:
+#
+#   docker compose up -d --build
+#
+# El límite de memoria está fijado en 180 MB (por debajo de 200 MB)
 # para dar margen al proceso de scraping con Chromium headless.
 #
 
 services:
-  listasmart:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: listasmart
+  superlist:
+    # ── Imagen pública en Docker Hub (recomendado) ──
+    # Sustituye TU_USUARIO por tu nombre de usuario de Docker Hub.
+    image: tuusuario/superlist:latest
+    # Si prefieres construir localmente, comenta la línea de arriba y
+    # descomenta el bloque build siguiente:
+    # build:
+    #   context: .
+    #   dockerfile: Dockerfile
+    container_name: superlist
     restart: unless-stopped
     ports:
       - "3000:3000"
@@ -24,14 +36,17 @@ services:
       # Limita el heap de Node.js para mantenerse dentro del límite de RAM.
       - NODE_OPTIONS=--max-old-space-size=96
       - NEXT_TELEMETRY_DISABLED=1
+      # Base de datos SQLite (se guarda dentro del contenedor).
+      # Para persistencia entre reinicios, monta un volumen en /app/db.
+      - DATABASE_URL=file:/app/db/superlist.db
+    volumes:
+      # Persistir la base de datos SQLite entre reinicios del contenedor.
+      - superlist-data:/app/db
     # ── Límite de memoria estricto: 180 MB (< 200 MB) ──
     mem_limit: 180m
     mem_reservation: 128m
     memswap_limit: 180m
-    # Limitar CPU para no competir con el reparto de memoria.
     cpus: "0.8"
-    # /dev/shm más grande evita cuelgues de Chromium (aunque el scraper
-    # también usa --disable-dev-shm-usage como doble medida).
     shm_size: 256m
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/"]
@@ -39,6 +54,8 @@ services:
       timeout: 10s
       retries: 3
       start_period: 20s
-    read_only: false
     tmpfs:
       - /tmp:size=32m
+
+volumes:
+  superlist-data:
